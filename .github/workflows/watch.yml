@@ -10,7 +10,7 @@ on:
         default: false
 concurrency: watch
 permissions:
-  contents: read
+  contents: write
 jobs:
   watch:
     runs-on: ubuntu-latest
@@ -48,3 +48,12 @@ jobs:
         with:
           path: boe_state.json
           key: boe-state-${{ github.run_id }}
+      - name: Publish flight data for the map
+        if: ${{ !inputs.test }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          mkdir out && cp boe_state.json out/data.json && cd out
+          git init -q -b data && git add data.json
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Latest flight data"
+          git push -fq "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data

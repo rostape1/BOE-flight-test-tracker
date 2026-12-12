@@ -48,7 +48,7 @@ a{color:var(--sky)}
   <label for="topic">ntfy.sh topic for phone push (optional)</label>
   <input id="topic" placeholder="e.g. boe-alerts-7f3k2" autocomplete="off">
   <label for="src">Data source</label>
-  <select id="src"><option value="airplanes">airplanes.live</option><option value="adsblol">adsb.lol</option></select>
+  <select id="src"><option value="airplanes">airplanes.live</option><option value="adsblol">adsb.lol</option><option value="github">GitHub copy (every 5 min)</option></select>
   <label for="iv">Check every</label>
   <select id="iv"><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option></select>
 
@@ -60,6 +60,7 @@ a{color:var(--sky)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
+const DATA_URL='https://raw.githubusercontent.com/rostape1/BOE-flight-test-tracker/data/data.json';
 const SRC={airplanes:'https://api.airplanes.live/v2/callsign/',adsblol:'https://api.adsb.lol/v2/callsign/'};
 const COLORS=['#ff5c8a','#ffd166','#5be3a1','#c49bff'];
 const LOST_MS=5*60e3;           // unseen this long while airborne = signal lost / probably landed
@@ -137,8 +138,21 @@ function update(f,ac,now){
 }
 
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function pollGithub(){
+  const sel=$('src');
+  try{const r=await fetch(DATA_URL+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error(r.status);const d=await r.json();
+    for(const f of F){const rec=d[f.name]||{state:'absent'};
+      f.state=rec.state==='unknown'?'absent':rec.state;f.ac=rec.ac;f.seenAt=(rec.seen_at||0)*1000;
+      const p=pos(rec.ac);if(f.state==='air'&&p){const l=f.trail.at(-1);if(!l||l[0]!==p[0]||l[1]!==p[1])f.trail.push(p)}}
+    $('status').textContent=`Positions as of ${new Date(d._updated*1000).toLocaleTimeString()} (GitHub copy, refreshed every 5–10 min)`}
+  catch{$('status').textContent='No flight data reachable right now — will retry.'}
+  render();setTimeout(poll,60e3);
+}
+
 async function poll(){
-  const sel=$('src');let ok=0,fail=0;
+  const sel=$('src');
+  if(sel.value==='github')return pollGithub();
+  let ok=0,fail=0;
   for(const f of F){
     const base=SRC[sel.value],re=new RegExp('^BOE0*'+f.n+'$');let best=null,fok=0;
     for(const v of f.variants){
@@ -147,18 +161,22 @@ async function poll(){
         for(const ac of j.ac||[])if(re.test((ac.flight||'').trim())&&(!best||(ac.seen||0)<(best.seen||0)))best=ac}
       catch{fail++}
       await sleep(GAP_MS);
+      if(!ok&&fail>=2)break;   // source unreachable: don't wait for every request
     }
     if(fok)update(f,best,Date.now());
     render();
+    if(!ok&&fail>=2)break;
   }
-  if(!ok){const other=sel.value==='airplanes'?'adsblol':'airplanes';
-    $('status').textContent=`Can't reach ${sel.selectedOptions[0].text}, switching to ${sel.querySelector(`[value=${other}]`).text}…`;
-    sel.value=other;store.set('boe-src',other);setTimeout(poll,1000);return}
+  if(!ok){
+    const next=sel.value==='airplanes'?'adsblol':'github';
+    $('status').textContent=`Can't reach ${sel.selectedOptions[0].text}, trying ${sel.querySelector(`[value=${next}]`).text}…`;
+    sel.value=next;setTimeout(poll,500);return}
+  store.set('boe-src',sel.value);
   $('status').textContent=`Updated ${new Date().toLocaleTimeString()} via ${sel.selectedOptions[0].text}${fail?` (${fail} requests failed)`:''}`;
   setTimeout(poll,$('iv').value*1000);
 }
 
-for(const id of['topic','src','iv']){const v=store.get('boe-'+id);if(v)$(id).value=v;$(id).addEventListener('change',()=>store.set('boe-'+id,$(id).value))}
+for(const id of['topic','src','iv']){const v=store.get('boe-'+id);if(v&&v!=='github')$(id).value=v;$(id).addEventListener('change',()=>store.set('boe-'+id,$(id).value))}
 const nb=$('bNotif');
 const syncN=()=>{if(!('Notification'in window))nb.textContent='Browser alerts unavailable';else if(Notification.permission==='granted'){nb.textContent='Browser alerts on';nb.disabled=true}};
 nb.addEventListener('click',async()=>{try{await Notification.requestPermission()}catch{}syncN()});syncN();

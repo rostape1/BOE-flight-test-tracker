@@ -183,7 +183,7 @@ def load_state():
 
 def save_state():
     with open(STATE_FILE, "w") as fh:
-        json.dump({f["name"]: {k: f[k] for k in KEEP} for f in FLIGHTS}, fh)
+        json.dump({"_updated": time.time(), **{f["name"]: {k: f[k] for k in KEEP} for f in FLIGHTS}}, fh)
 
 
 def main():

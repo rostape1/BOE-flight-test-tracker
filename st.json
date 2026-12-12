@@ -1,0 +1,1 @@
+{"BOE01": {"state": "ground", "ac": {"hex": "a", "flight": "BOE1", "r": "N1", "alt_baro": "ground", "lat": 1, "lon": 2, "seen": 0}, "seen_at": 1797103361.0763714}, "BOE02": {"state": "absent", "ac": null, "seen_at": 0.0}, "BOE03": {"state": "absent", "ac": null, "seen_at": 0.0}, "BOE04": {"state": "absent", "ac": null, "seen_at": 0.0}}
