@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>BOE flight tracker</title>
-<meta name="description" content="Live map of Boeing test flights BOE01 to BOE04.">
+<meta name="description" content="Live map of Boeing test flights BOE001 to BOE004.">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600&display=swap" rel="stylesheet">
@@ -44,7 +44,7 @@ a{color:var(--sky)}
 <body>
 <aside>
   <h1>BOE flight tracker</h1>
-  <p class="sub">Watching Boeing test callsigns BOE01 to BOE04.</p>
+  <p class="sub">Watching Boeing test callsigns BOE001 to BOE004.</p>
   <div id="status">Starting…</div>
   <div id="flights"></div>
 
@@ -63,7 +63,7 @@ const COLORS=['#ff5c8a','#ffd166','#5be3a1','#c49bff'];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 
-const F=[1,2,3,4].map((n,i)=>({n,name:'BOE'+String(n).padStart(2,'0'),color:COLORS[i],
+const F=[1,2,3,4].map((n,i)=>({n,name:'BOE'+String(n).padStart(3,'0'),old:'BOE'+String(n).padStart(2,'0'),color:COLORS[i],
   variants:['BOE'+n,'BOE0'+n,'BOE00'+n],state:'unknown',ac:null,seenAt:0,trail:[],mk:null,ln:null}));
 
 const map=L.map('map',{worldCopyJump:true}).setView([47.5,-122.3],6);
@@ -109,7 +109,7 @@ async function load(){
     if(!r.ok)throw new Error(r.status);
     const d=await r.json();updated=d._updated*1000;
     for(const f of F){
-      const rec=d[f.name]||{},st=rec.state==='air'||rec.state==='ground'?rec.state:'absent';
+      const rec=d[f.name]||d[f.old]||{},st=rec.state==='air'||rec.state==='ground'?rec.state:'absent';
       if(!first&&st!==f.state){
         if(st==='air')log(`${f.name} is flying ${where(rec.ac)}`);
         else if(st==='ground')log(`${f.name} is on the ground ${where(rec.ac)}`);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Watch Boeing test callsigns BOE01-BOE04 and send a message on takeoff / landing.
+"""Watch Boeing test callsigns BOE001-BOE004 and send a message on takeoff / landing.
 
 No packages needed (Python 3.8+ standard library only). Configure with environment variables:
 
@@ -29,7 +29,7 @@ LOST_S = 300      # unseen this long while airborne -> "signal lost" / "probably
 GAP_S = 1.1       # stay under 1 request per second
 UA = {"User-Agent": "boe-tracker/1.0"}
 
-FLIGHTS = [{"n": n, "name": f"BOE{n:02d}", "variants": [f"BOE{n}", f"BOE0{n}", f"BOE00{n}"],
+FLIGHTS = [{"n": n, "name": f"BOE{n:03d}", "variants": [f"BOE{n}", f"BOE0{n}", f"BOE00{n}"],
             "state": "unknown", "ac": None, "seen_at": 0.0} for n in range(1, 5)]
 
 
@@ -190,7 +190,8 @@ def load_state():
         with open(STATE_FILE) as fh:
             saved = json.load(fh)
         for f in FLIGHTS:
-            f.update({k: v for k, v in saved.get(f["name"], {}).items() if k in KEEP})
+            rec = saved.get(f["name"]) or saved.get(f"BOE{f['n']:02d}", {})  # older runs used BOE01-style names
+            f.update({k: v for k, v in rec.items() if k in KEEP})
     except (OSError, ValueError):
         pass
 
@@ -213,7 +214,7 @@ def main():
             log("No data this round (source unreachable).")
         save_state()
         return
-    log(f"Watching BOE01-BOE04 via {', '.join(ORDER)} every {INTERVAL}s")
+    log(f"Watching BOE001-BOE004 via {', '.join(ORDER)} every {INTERVAL}s")
     while True:
         if not poll_once():
             log("No data this round (source unreachable); retrying.")
