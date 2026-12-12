@@ -35,12 +35,16 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 #status{font-size:13px;color:var(--mute)}
 a{color:var(--sky)}
 .leaflet-container{font:inherit}.tiles{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}.plane{background:none;border:0}
+.halo{width:56px;height:56px;display:grid;place-items:center;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--c) 45%,transparent) 0,transparent 70%);filter:drop-shadow(0 0 4px rgba(0,0,0,.8))}
+.halo::before{content:"";position:absolute;inset:4px;border-radius:50%;border:2px solid var(--c);animation:ping 2s ease-out infinite}
+@keyframes ping{from{transform:scale(.6);opacity:.9}to{transform:scale(1.4);opacity:0}}
+@media(prefers-reduced-motion:reduce){.halo::before{animation:none;opacity:.5}}
 </style>
 </head>
 <body>
 <aside>
   <h1>BOE flight tracker</h1>
-  <p class="sub">Watching Boeing test callsigns BOE01 to BOE04. Positions from public ADS-B data, checked every 5 minutes. Takeoffs and landings are emailed to the family.</p>
+  <p class="sub">Watching Boeing test callsigns BOE01 to BOE04.</p>
   <div id="status">Starting…</div>
   <div id="flights"></div>
 
@@ -53,6 +57,7 @@ a{color:var(--sky)}
 <script>
 {
 const DATA_URL='https://api.github.com/repos/rostape1/BOE-flight-test-tracker/contents/data.json?ref=data';
+const DATA_BACKUP='https://raw.githubusercontent.com/rostape1/BOE-flight-test-tracker/data/data.json'; // no read limit, can lag ~5 min
 const REFRESH_MS=120e3;          // GitHub allows 60 reads an hour per viewer
 const COLORS=['#ff5c8a','#ffd166','#5be3a1','#c49bff'];
 const $=id=>document.getElementById(id);
@@ -65,9 +70,8 @@ const map=L.map('map',{worldCopyJump:true}).setView([47.5,-122.3],6);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:'tiles',
   attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
 
-const icon=(f,stale)=>L.divIcon({className:'plane',iconSize:[34,34],iconAnchor:[17,17],
-  html:`<svg width="34" height="34" viewBox="0 0 24 24" style="transform:rotate(${f.ac?.track||0}deg);opacity:${stale?.45:1}"><path fill="${f.color}" stroke="#0a2540" stroke-width=".8" d="M12 2c.8 0 1.3.8 1.3 2v5.2l7.7 4.5v2l-7.7-2.3v4.8l2.2 1.6V21L12 20l-3.5 1v-1.2l2.2-1.6v-4.8L3 15.7v-2l7.7-4.5V4c0-1.2.5-2 1.3-2z"/></svg>`});
-
+const icon=(f,stale)=>L.divIcon({className:'plane',iconSize:[56,56],iconAnchor:[28,28],
+  html:`<div class="halo" style="--c:${f.color};opacity:${stale?.5:1}"><svg width="44" height="44" viewBox="0 0 24 24" style="transform:rotate(${f.ac?.track||0}deg)"><path fill="${f.color}" stroke="#fff" stroke-width="1.1" stroke-linejoin="round" d="M12 2c.8 0 1.3.8 1.3 2v5.2l7.7 4.5v2l-7.7-2.3v4.8l2.2 1.6V21L12 20l-3.5 1v-1.2l2.2-1.6v-4.8L3 15.7v-2l7.7-4.5V4c0-1.2.5-2 1.3-2z"/></svg></div>`});
 const fmtAlt=a=>a==null?'–':a==='ground'?'ground':Math.round(a).toLocaleString()+' ft';
 const pos=ac=>ac?.lat!=null?[ac.lat,ac.lon]:ac?.lastPosition?[ac.lastPosition.lat,ac.lastPosition.lon]:null;
 const link=ac=>ac?.hex?`https://globe.adsb.lol/?icao=${ac.hex}`:'';
@@ -89,7 +93,7 @@ function render(){
   }
 }
 $('flights').addEventListener('click',e=>{const el=e.target.closest('.fl');if(!el||e.target.closest('a'))return;
-  const f=F[el.dataset.n-1],p=pos(f.ac);if(p)map.setView(p,Math.max(map.getZoom(),9))});
+  const f=F[el.dataset.n-1],p=pos(f.ac);if(p)map.setView(p,Math.max(map.getZoom(),10))});
 
 function log(msg){const li=document.createElement('li');const t=document.createElement('time');
   t.textContent=new Date().toLocaleTimeString();li.append(t,msg);$('log').prepend(li)}
@@ -100,7 +104,8 @@ let updated=0,first=true;
 
 async function load(){
   try{
-    const r=await fetch(DATA_URL,{cache:'no-store',headers:{Accept:'application/vnd.github.raw'}});
+    let r=await fetch(DATA_URL,{cache:'no-store',headers:{Accept:'application/vnd.github.raw'}}).catch(()=>null);
+    if(!r?.ok)r=await fetch(DATA_BACKUP,{cache:'no-store'});
     if(!r.ok)throw new Error(r.status);
     const d=await r.json();updated=d._updated*1000;
     for(const f of F){
@@ -114,7 +119,7 @@ async function load(){
       f.state=st;f.ac=st==='absent'?null:rec.ac;f.seenAt=(rec.seen_at||0)*1000;
       const p=pos(f.ac);if(st==='air'&&p){const l=f.trail.at(-1);if(!l||l[0]!==p[0]||l[1]!==p[1])f.trail.push(p)}
     }
-    if(first){const fly=F.find(f=>f.state==='air'&&pos(f.ac));if(fly)map.setView(pos(fly.ac),8)}
+    if(first){const fly=F.find(f=>f.state==='air'&&pos(f.ac));if(fly)map.setView(pos(fly.ac),9)}
     first=false;
   }catch(e){$('status').textContent='Could not load flight data — retrying in 2 minutes.';setTimeout(load,REFRESH_MS);return}
   status();render();setTimeout(load,REFRESH_MS);
