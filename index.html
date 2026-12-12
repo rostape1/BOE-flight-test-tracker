@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BOE flight tracker</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0a2540;--panel:#0e2e4f;--line:#1d4570;--ink:#fff;--mute:#9fb6cc;--sky:#8fd3ff;--pink:#ff5c8a;--green:#5be3a1}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Hanken Grotesk",system-ui,sans-serif;display:grid;grid-template-columns:360px 1fr;grid-template-rows:100vh}
+@media(max-width:800px){body{grid-template-columns:1fr;grid-template-rows:55vh auto}#map{order:-1}}
+aside{overflow-y:auto;padding:20px;border-right:1px solid var(--line)}
+h1{font-weight:300;font-size:34px;line-height:1.05;margin:0 0 4px}
+h2{font-size:15px;font-weight:600;margin:24px 0 8px;color:var(--sky)}
+.sub{color:var(--mute);margin:0 0 16px;font-size:14px}
+#map{height:100%;background:#071a2e}
+.fl{display:grid;grid-template-columns:14px 1fr auto;gap:4px 10px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;background:var(--panel);cursor:pointer}
+.fl .dot{width:12px;height:12px;border-radius:50%}
+.fl b{font-size:18px;font-weight:600}
+.fl .det{grid-column:2/4;color:var(--mute);font-size:13px}
+.pill{font-size:13px;padding:2px 10px;border-radius:99px;background:#1d4570;color:var(--mute)}
+.pill.air{background:var(--pink);color:#fff}.pill.ground{background:var(--sky);color:#0a2540}
+#log{list-style:none;margin:0;padding:0;font-size:13px}
+#log li{padding:6px 0;border-bottom:1px solid var(--line)}#log time{color:var(--mute);margin-right:6px}
+label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
+input,select{width:100%;font:16px inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:#071a2e;color:var(--ink)}
+button{font:inherit;font-size:14px;min-height:40px;padding:0 14px;border-radius:8px;border:0;background:var(--sky);color:#0a2540;font-weight:600;cursor:pointer;margin:10px 6px 0 0}
+button.alt{background:#1d4570;color:var(--ink)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+#status{font-size:13px;color:var(--mute)}
+a{color:var(--sky)}
+.leaflet-container{font:inherit}.plane{background:none;border:0}
+</style>
+</head>
+<body>
+<aside>
+  <h1>BOE flight tracker</h1>
+  <p class="sub">Watching Boeing test callsigns BOE01 to BOE04. Positions come from public ADS-B feeds.</p>
+  <div id="status">Starting…</div>
+  <div id="flights"></div>
+
+  <h2>Alerts</h2>
+  <button id="bNotif">Enable browser alerts</button><button id="bTest" class="alt">Send test alert</button>
+  <label for="topic">ntfy.sh topic for phone push (optional)</label>
+  <input id="topic" placeholder="e.g. boe-alerts-7f3k2" autocomplete="off">
+  <label for="src">Data source</label>
+  <select id="src"><option value="airplanes">airplanes.live</option><option value="adsblol">adsb.lol</option></select>
+  <label for="iv">Check every</label>
+  <select id="iv"><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option></select>
+
+  <h2>Events</h2>
+  <ul id="log"></ul>
+</aside>
+<div id="map"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const SRC={airplanes:'https://api.airplanes.live/v2/callsign/',adsblol:'https://api.adsb.lol/v2/callsign/'};
+const COLORS=['#ff5c8a','#ffd166','#5be3a1','#c49bff'];
+const LOST_MS=5*60e3;           // unseen this long while airborne = signal lost / probably landed
+const GAP_MS=1100;              // stay under 1 request per second
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const store={get(k,d){try{return localStorage.getItem(k)??d}catch{return d}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+
+const F=[1,2,3,4].map((n,i)=>({n,name:'BOE'+String(n).padStart(2,'0'),color:COLORS[i],
+  variants:['BOE'+n,'BOE0'+n,'BOE00'+n],state:'unknown',ac:null,seenAt:0,trail:[],mk:null,ln:null}));
+
+const map=L.map('map',{worldCopyJump:true}).setView([47.5,-122.3],6);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:18,subdomains:'abcd',
+  attribution:'&copy; OpenStreetMap contributors &copy; CARTO'}).addTo(map);
+
+const icon=(f,stale)=>L.divIcon({className:'plane',iconSize:[34,34],iconAnchor:[17,17],
+  html:`<svg width="34" height="34" viewBox="0 0 24 24" style="transform:rotate(${f.ac?.track||0}deg);opacity:${stale?.45:1}"><path fill="${f.color}" stroke="#0a2540" stroke-width=".8" d="M12 2c.8 0 1.3.8 1.3 2v5.2l7.7 4.5v2l-7.7-2.3v4.8l2.2 1.6V21L12 20l-3.5 1v-1.2l2.2-1.6v-4.8L3 15.7v-2l7.7-4.5V4c0-1.2.5-2 1.3-2z"/></svg>`});
+
+const fmtAlt=a=>a==null?'–':a==='ground'?'ground':Math.round(a).toLocaleString()+' ft';
+const pos=ac=>ac?.lat!=null?[ac.lat,ac.lon]:ac?.lastPosition?[ac.lastPosition.lat,ac.lastPosition.lon]:null;
+const link=ac=>ac?.hex?`https://globe.adsb.lol/?icao=${ac.hex}`:'';
+
+function render(){
+  $('flights').innerHTML=F.map(f=>{
+    const ac=f.ac, label={air:'Airborne',ground:'On ground',absent:'Not seen',unknown:'Checking'}[f.state];
+    const det=ac?[ac.r,ac.t,fmtAlt(ac.alt_baro),ac.gs!=null?Math.round(ac.gs)+' kt':null,
+      f.seenAt?'seen '+new Date(f.seenAt).toLocaleTimeString():null].filter(Boolean).map(esc).join(' · '):'No signal';
+    return `<div class="fl" data-n="${f.n}"><span class="dot" style="background:${f.color}"></span><b>${f.name}</b>
+      <span class="pill ${f.state}">${label}</span><div class="det">${det}${ac?.hex?` · <a href="${link(ac)}" target="_blank" rel="noopener">track</a>`:''}</div></div>`}).join('');
+  for(const f of F){
+    const p=pos(f.ac);
+    if(!p){if(f.mk){f.mk.remove();f.ln.remove();f.mk=f.ln=null}continue}
+    const stale=Date.now()-f.seenAt>90e3;
+    if(!f.mk){f.mk=L.marker(p,{icon:icon(f,stale)}).addTo(map);f.ln=L.polyline(f.trail,{color:f.color,weight:2,opacity:.7}).addTo(map)}
+    else{f.mk.setLatLng(p).setIcon(icon(f,stale));f.ln.setLatLngs(f.trail)}
+    f.mk.bindTooltip(`${f.name} ${esc(f.ac.r||'')} · ${fmtAlt(f.ac.alt_baro)}`);
+  }
+}
+$('flights').addEventListener('click',e=>{const el=e.target.closest('.fl');if(!el||e.target.closest('a'))return;
+  const f=F[el.dataset.n-1],p=pos(f.ac);if(p)map.setView(p,Math.max(map.getZoom(),9))});
+
+function log(msg){const li=document.createElement('li');const t=document.createElement('time');
+  t.textContent=new Date().toLocaleTimeString();li.append(t,msg);$('log').prepend(li)}
+
+async function alertMe(title,body,url){
+  log(title+' — '+body);
+  try{if('Notification'in window&&Notification.permission==='granted')new Notification(title,{body})}catch{}
+  try{const ctx=new AudioContext(),o=ctx.createOscillator();o.frequency.value=880;o.connect(ctx.destination);o.start();o.stop(ctx.currentTime+.25)}catch{}
+  const topic=$('topic').value.trim();
+  if(topic)try{await fetch('https://ntfy.sh/'+encodeURIComponent(topic),{method:'POST',body,
+    headers:{Title:title,Tags:'airplane',...(url?{Click:url}:{})}})}catch(e){log('Phone push failed: '+e.message)}
+}
+
+function where(ac){const p=pos(ac);return p?`near ${p[0].toFixed(3)}, ${p[1].toFixed(3)}`:'position unknown'}
+
+function update(f,ac,now){
+  const cur=ac?(ac.alt_baro==='ground'?'ground':'air'):'absent', prev=f.state;
+  if(ac){f.ac=ac;f.seenAt=now-(ac.seen||0)*1000;const p=pos(ac);
+    if(p&&cur==='air'){const l=f.trail.at(-1);if(!l||l[0]!==p[0]||l[1]!==p[1])f.trail.push(p);if(f.trail.length>2000)f.trail.shift()}}
+  if(prev==='unknown'){f.state=cur;if(cur!=='absent')log(`${f.name} is ${cur==='air'?'flying':'on the ground'} (${where(ac)})`);return}
+  if(cur===prev||(cur==='absent'&&prev==='air'&&now-f.seenAt<LOST_MS))return;
+  const tag=`${f.name}${f.ac?.r?' ('+f.ac.r+')':''}`;
+  if(cur==='air'){
+    f.trail=[pos(ac)].filter(Boolean);
+    const low=typeof ac.alt_baro==='number'&&ac.alt_baro<5000;
+    alertMe(prev==='ground'||low?`${tag} took off`:`${tag} is flying`,
+      `${prev==='ground'?'Departed':'Now airborne'} at ${fmtAlt(ac.alt_baro)}, ${where(ac)}`,link(ac));
+  }else if(cur==='ground'&&prev==='air'){
+    alertMe(`${tag} landed`,`On the ground ${where(ac)}`,link(ac));
+  }else if(cur==='absent'&&prev==='air'){
+    const a=f.ac?.alt_baro,low=typeof a==='number'&&a<3000;
+    alertMe(low?`${tag} probably landed`:`${tag} signal lost`,`Last seen at ${fmtAlt(a)}, ${where(f.ac)}`,link(f.ac));
+  }else if(cur==='ground')log(`${f.name} seen on the ground ${where(ac)}`);
+  f.state=cur;
+}
+
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function poll(){
+  const base=SRC[$('src').value];let ok=0,fail=0;
+  for(const f of F){
+    const re=new RegExp('^BOE0*'+f.n+'$');let best=null;
+    for(const v of f.variants){
+      try{const r=await fetch(base+v);if(!r.ok)throw new Error(r.status);const j=await r.json();ok++;
+        for(const ac of j.ac||[])if(re.test((ac.flight||'').trim())&&(!best||(ac.seen||0)<(best.seen||0)))best=ac}
+      catch{fail++}
+      await sleep(GAP_MS);
+    }
+    if(ok)update(f,best,Date.now());
+  }
+  $('status').textContent=ok?`Updated ${new Date().toLocaleTimeString()}${fail?` (${fail} requests failed)`:''}`:
+    `Can't reach ${$('src').selectedOptions[0].text} — will retry. Try the other data source.`;
+  render();
+  setTimeout(poll,$('iv').value*1000);
+}
+
+for(const id of['topic','src','iv']){const v=store.get('boe-'+id);if(v)$(id).value=v;$(id).addEventListener('change',()=>store.set('boe-'+id,$(id).value))}
+const nb=$('bNotif');
+const syncN=()=>{if(!('Notification'in window))nb.textContent='Browser alerts unavailable';else if(Notification.permission==='granted'){nb.textContent='Browser alerts on';nb.disabled=true}};
+nb.addEventListener('click',async()=>{try{await Notification.requestPermission()}catch{}syncN()});syncN();
+$('bTest').addEventListener('click',()=>alertMe('BOE tracker test','Alerts are working.'));
+
+render();poll();
+}
+</script>
+</body>
+</html>
