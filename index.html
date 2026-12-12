@@ -58,7 +58,7 @@ a{color:var(--sky)}
 <script>
 {
 // After setting up the Google script (google/SETUP.md), paste its web app URL here:
-const GOOGLE_URL='';
+const GOOGLE_URL='https://script.google.com/macros/s/AKfycbyVx_146wpUTIBOS_ctT1geXM0TJ1rX8geW8lpD4iyr5aNtSYLrrLKFZPjrlhH1cFxc3g/exec';
 const DATA_URL='https://api.github.com/repos/rostape1/BOE-flight-test-tracker/contents/data.json?ref=data';
 const DATA_BACKUP='https://raw.githubusercontent.com/rostape1/BOE-flight-test-tracker/data/data.json'; // no read limit, can lag ~5 min
 const REFRESH_MS=GOOGLE_URL?60e3:120e3;          // GitHub allows 60 reads an hour per viewer
@@ -103,15 +103,20 @@ function log(msg){const li=document.createElement('li');const t=document.createE
 
 function where(ac){const p=pos(ac);return p?`near ${p[0].toFixed(2)}, ${p[1].toFixed(2)}`:''}
 const ago=t=>{const m=Math.round((Date.now()-t)/60e3);return m<1?'just now':m===1?'1 minute ago':m<120?m+' minutes ago':Math.round(m/60)+' hours ago'};
-let updated=0,first=true;
+let updated=0,first=true,src='';
 
 async function load(){
   try{
-    let r=GOOGLE_URL?await fetch(GOOGLE_URL,{cache:'no-store'}).catch(()=>null):null;
-    if(!r?.ok)r=await fetch(DATA_URL,{cache:'no-store',headers:{Accept:'application/vnd.github.raw'}}).catch(()=>null);
-    if(!r?.ok)r=await fetch(DATA_BACKUP,{cache:'no-store'});
-    if(!r.ok)throw new Error(r.status);
-    const d=await r.json();updated=d._updated*1000;
+    // Google (every minute) first; use the GitHub copy if Google's data is missing or over 10 minutes old
+    let d=null;
+    if(GOOGLE_URL)d=await fetch(GOOGLE_URL,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+    if(!d||!(Date.now()/1e3-d._updated<600)){
+      let r=await fetch(DATA_URL,{cache:'no-store',headers:{Accept:'application/vnd.github.raw'}}).catch(()=>null);
+      if(!r?.ok)r=await fetch(DATA_BACKUP,{cache:'no-store'});
+      if(!r.ok)throw new Error(r.status);
+      d=await r.json();
+    }
+    updated=d._updated*1000;src=d._source||'github';
     for(const f of F){
       const rec=d[f.name]||d[f.old]||{},st=rec.state==='air'||rec.state==='ground'?rec.state:'absent';
       if(!first&&st!==f.state){
@@ -128,7 +133,7 @@ async function load(){
   }catch(e){$('status').textContent='Could not load flight data — retrying in 2 minutes.';setTimeout(load,REFRESH_MS);return}
   status();render();setTimeout(load,REFRESH_MS);
 }
-function status(){if(updated)$('status').textContent=`Last checked ${ago(updated)} · checked every ${GOOGLE_URL?'minute':'5–10 minutes'}`}
+function status(){if(!updated)return;const old=Date.now()-updated>20*60e3;$('status').textContent=old?`⚠ Data is out of date: last checked ${ago(updated)}. Positions may be wrong.`:`Last checked ${ago(updated)} · checked every ${src==='google'?'minute':'5–10 minutes'}`;$('status').style.color=old?'#ffd166':''}
 setInterval(status,30e3);
 
 render();
