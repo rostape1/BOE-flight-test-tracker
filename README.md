@@ -21,7 +21,7 @@ arrive 5–15 minutes after the event. GitHub pauses schedules in repos with no 
 | Facebook Messenger | `CALLMEBOT_FB_APIKEY` | Get a free key at callmebot.com (Facebook Messenger section) |
 | Telegram | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Create a bot with @BotFather |
 | Discord | `DISCORD_WEBHOOK_URL` | Channel settings → Integrations → Webhooks |
-| Email | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_TO` | Gmail: smtp.gmail.com, 587, an App Password |
+| Email | `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, `MAIL_TO` (optional `SMTP_PORT`, default 587) | Gmail: smtp.gmail.com + an App Password. `MAIL_TO` can list several addresses separated by commas |
 
 ## 1. Live map — `index.html`
 Open it in a browser. For browser notifications, serve it from localhost instead of double-clicking:

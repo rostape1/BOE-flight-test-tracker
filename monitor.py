@@ -5,7 +5,8 @@ No packages needed (Python 3.8+ standard library only). Configure with environme
 
   NTFY_TOPIC          ntfy.sh topic to push to (install the ntfy app and subscribe to it)
   TELEGRAM_BOT_TOKEN  + TELEGRAM_CHAT_ID   send via a Telegram bot instead / as well
-  SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_TO   send by email (e.g. Gmail app password)
+  SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_TO   send by email (e.g. Gmail app password);
+                      MAIL_TO can list several addresses separated by commas
   BOE_SOURCE          airplanes (default) or adsblol
   CALLMEBOT_PHONE + CALLMEBOT_APIKEY        WhatsApp via callmebot.com
   CALLMEBOT_FB_APIKEY                       Facebook Messenger via callmebot.com
@@ -66,6 +67,9 @@ def track_link(ac):
 def send(title, body, url=""):
     log(f"ALERT {title}: {body}")
     full = f"{body}\n{url}".strip()
+    if repo := os.environ.get("GITHUB_REPOSITORY"):
+        owner, name = repo.split("/")
+        full += f"\n\nLive map: https://{owner.lower()}.github.io/{name}/"
     if topic := os.environ.get("NTFY_TOPIC"):
         try:
             h = {"Title": title, "Tags": "airplane", **UA, **({"Click": url} if url else {})}
@@ -102,9 +106,9 @@ def send(title, body, url=""):
         try:
             m = EmailMessage()
             m["Subject"], m["To"] = title, os.environ["MAIL_TO"]
-            m["From"] = os.environ.get("SMTP_USER", os.environ["MAIL_TO"])
+            m["From"] = f"BOE flight alerts <{os.environ.get('SMTP_USER') or os.environ['MAIL_TO']}>"
             m.set_content(full)
-            with smtplib.SMTP(os.environ["SMTP_HOST"], int(os.environ.get("SMTP_PORT", "587")), timeout=30) as s:
+            with smtplib.SMTP(os.environ["SMTP_HOST"], int(os.environ.get("SMTP_PORT") or "587"), timeout=30) as s:
                 s.starttls()
                 if os.environ.get("SMTP_USER"):
                     s.login(os.environ["SMTP_USER"], os.environ["SMTP_PASS"])
