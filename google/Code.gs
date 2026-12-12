@@ -1,0 +1,178 @@
+/**
+ * BOE flight alerts: Google Apps Script version.
+ *
+ * Checks Boeing test callsigns BOE001-BOE004 every minute, emails the family on takeoff and
+ * landing (from your own Gmail), and publishes the latest positions for the map page.
+ *
+ * Setup: see google/SETUP.md. In short: paste this file into a new Apps Script project,
+ * put the family's emails in MAIL_TO, run `setup`, then deploy as a web app.
+ */
+
+const CONFIG = {
+  // Who gets the alerts. They are sent as BCC, so family members don't see each other's addresses.
+  MAIL_TO: ['you@example.com'],
+  MAP_URL: 'https://rostape1.github.io/BOE-flight-test-tracker/',
+};
+
+const SOURCES = ['https://api.adsb.lol/v2/callsign/', 'https://opendata.adsb.fi/api/v2/callsign/'];
+const LOST_S = 300;      // unseen this long while airborne -> "probably landed" / "signal lost"
+const TRAIL_MAX = 150;   // positions kept per flight (Script Properties hold ~9 KB per flight)
+const FLIGHTS = [1, 2, 3, 4].map(n => ({
+  n,
+  name: 'BOE' + String(n).padStart(3, '0'),
+  variants: ['BOE00' + n, 'BOE' + n],      // broadcast as BOE001; some trackers show BOE1
+  re: new RegExp('^BOE0*' + n + '$'),
+}));
+
+/** Run once by hand: starts the 1-minute timer, does a first check and sends a test email. */
+function setup() {
+  if (CONFIG.MAIL_TO.includes('you@example.com')) throw new Error('First put the family emails in MAIL_TO at the top.');
+  ScriptApp.getProjectTriggers()
+    .filter(t => t.getHandlerFunction() === 'checkFlights')
+    .forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('checkFlights').timeBased().everyMinutes(1).create();
+  checkFlights();
+  sendTestEmail();
+  console.log('Set up: checking every minute. Current state: ' + JSON.stringify(summary_()));
+}
+
+/** Sends a test alert to everyone in MAIL_TO. */
+function sendTestEmail() {
+  send_('BOE tracker test', 'Alerts are working. You will get an email like this when BOE001-BOE004 take off or land.', '');
+}
+
+/** Stops the timer (alerts stop until you run setup again). */
+function stop() {
+  ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
+}
+
+/** Called by the timer every minute. */
+function checkFlights() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return;
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const results = fetchAllFlights_(props);
+    if (!results) { console.warn('No flight data this round (sources unreachable).'); return; }
+    const now = Date.now() / 1000;
+    FLIGHTS.forEach((f, i) => {
+      const st = JSON.parse(props.getProperty(f.name) || '{"state":"unknown","ac":null,"seen_at":0,"trail":[]}');
+      update_(f, st, results[i], now);
+      props.setProperty(f.name, JSON.stringify(st));
+    });
+    props.setProperty('_updated', String(now));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Web app endpoint: the map page reads the latest positions from here. */
+function doGet() {
+  return ContentService.createTextOutput(JSON.stringify(snapshot_()))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+// ---------------------------------------------------------------------------------------------
+
+function snapshot_() {
+  const props = PropertiesService.getScriptProperties();
+  const out = { _updated: Number(props.getProperty('_updated') || 0), _source: 'google' };
+  FLIGHTS.forEach(f => {
+    const st = JSON.parse(props.getProperty(f.name) || 'null');
+    if (st) out[f.name] = st;
+  });
+  return out;
+}
+
+function summary_() {
+  const s = snapshot_();
+  return FLIGHTS.map(f => f.name + ': ' + (s[f.name] ? s[f.name].state : 'unknown')).join(', ');
+}
+
+/** One aircraft (or null) per flight; null overall if no source answered. */
+function fetchAllFlights_(props) {
+  const first = Number(props.getProperty('_source_idx') || 0);
+  const order = [first, 1 - first];
+  for (const idx of order) {
+    const reqs = [];
+    FLIGHTS.forEach(f => f.variants.forEach(v =>
+      reqs.push({ url: SOURCES[idx] + encodeURIComponent(v), muteHttpExceptions: true })));
+    let resps;
+    try { resps = UrlFetchApp.fetchAll(reqs); } catch (e) { console.warn(SOURCES[idx] + ': ' + e); continue; }
+    const ok = resps.filter(r => r.getResponseCode() === 200).length;
+    if (ok < reqs.length / 2) { console.warn(SOURCES[idx] + ': only ' + ok + '/' + reqs.length + ' answered'); continue; }
+    if (idx !== first) props.setProperty('_source_idx', String(idx));
+    let k = 0;
+    return FLIGHTS.map(f => {
+      let best = null;
+      f.variants.forEach(() => {
+        const r = resps[k++];
+        if (r.getResponseCode() !== 200) return;
+        let data;
+        try { data = JSON.parse(r.getContentText()); } catch (e) { return; }
+        (data.ac || data.aircraft || []).forEach(ac => {
+          if (f.re.test(String(ac.flight || '').trim()) && (!best || (ac.seen || 0) < (best.seen || 0))) best = ac;
+        });
+      });
+      return best && slim_(best);
+    });
+  }
+  return null;
+}
+
+function slim_(ac) {
+  const keep = ['hex', 'flight', 'r', 't', 'alt_baro', 'gs', 'track', 'lat', 'lon', 'seen'];
+  const o = {};
+  keep.forEach(k => { if (ac[k] !== undefined) o[k] = ac[k]; });
+  if (o.lat === undefined && ac.lastPosition) { o.lat = ac.lastPosition.lat; o.lon = ac.lastPosition.lon; }
+  return o;
+}
+
+function pos_(ac) { return ac && ac.lat != null ? [ac.lat, ac.lon] : null; }
+function fmtAlt_(a) { return a == null ? '–' : a === 'ground' ? 'ground' : Math.round(a).toLocaleString('en-US') + ' ft'; }
+function where_(ac) {
+  const p = pos_(ac);
+  return p ? 'near ' + p[0].toFixed(3) + ', ' + p[1].toFixed(3) + ' (https://www.google.com/maps?q=' + p[0].toFixed(5) + ',' + p[1].toFixed(5) + ')'
+           : 'position unknown';
+}
+function trackLink_(ac) { return ac && ac.hex ? 'https://globe.adsb.lol/?icao=' + ac.hex : ''; }
+
+function update_(f, st, ac, now) {
+  const cur = !ac ? 'absent' : ac.alt_baro === 'ground' ? 'ground' : 'air';
+  const prev = st.state;
+  if (ac) { st.ac = ac; st.seen_at = now - Number(ac.seen || 0); }
+  const p = pos_(ac);
+  if (cur === 'air' && p) {
+    if (prev === 'ground' || prev === 'absent') st.trail = [];
+    const pt = [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4];
+    const last = st.trail[st.trail.length - 1];
+    if (!last || last[0] !== pt[0] || last[1] !== pt[1]) st.trail = st.trail.concat([pt]).slice(-TRAIL_MAX);
+  }
+  if (prev === 'unknown') { st.state = cur; return; }
+  if (cur === prev || (cur === 'absent' && prev === 'air' && now - st.seen_at < LOST_S)) return;
+  const last = st.ac || {};
+  const tag = f.name + (last.r ? ' (' + last.r + ')' : '');
+  if (cur === 'air') {
+    const low = typeof ac.alt_baro === 'number' && ac.alt_baro < 5000;
+    send_(prev === 'ground' || low ? tag + ' took off' : tag + ' is flying',
+          (prev === 'ground' ? 'Departed' : 'Now airborne') + ' at ' + fmtAlt_(ac.alt_baro) + ', ' + where_(ac), trackLink_(ac));
+  } else if (cur === 'ground' && prev === 'air') {
+    send_(tag + ' landed', 'On the ground ' + where_(ac), trackLink_(ac));
+  } else if (cur === 'absent' && prev === 'air') {
+    const a = last.alt_baro, low = typeof a === 'number' && a < 3000;
+    send_(low ? tag + ' probably landed' : tag + ' signal lost', 'Last seen at ' + fmtAlt_(a) + ', ' + where_(last), trackLink_(last));
+  }
+  st.state = cur;
+}
+
+function send_(title, body, url) {
+  const text = body + (url ? '\nLive track: ' + url : '') + '\n\nMap: ' + CONFIG.MAP_URL;
+  console.log('ALERT ' + title + ': ' + body);
+  MailApp.sendEmail({
+    to: Session.getEffectiveUser().getEmail(),
+    bcc: CONFIG.MAIL_TO.join(','),
+    name: 'BOE flight alerts',
+    subject: title,
+    body: text,
+  });
+}

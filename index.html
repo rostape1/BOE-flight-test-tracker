@@ -57,9 +57,11 @@ a{color:var(--sky)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
+// After setting up the Google script (google/SETUP.md), paste its web app URL here:
+const GOOGLE_URL='';
 const DATA_URL='https://api.github.com/repos/rostape1/BOE-flight-test-tracker/contents/data.json?ref=data';
 const DATA_BACKUP='https://raw.githubusercontent.com/rostape1/BOE-flight-test-tracker/data/data.json'; // no read limit, can lag ~5 min
-const REFRESH_MS=120e3;          // GitHub allows 60 reads an hour per viewer
+const REFRESH_MS=GOOGLE_URL?60e3:120e3;          // GitHub allows 60 reads an hour per viewer
 const COLORS=['#ff5c8a','#ffd166','#5be3a1','#c49bff'];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -105,7 +107,8 @@ let updated=0,first=true;
 
 async function load(){
   try{
-    let r=await fetch(DATA_URL,{cache:'no-store',headers:{Accept:'application/vnd.github.raw'}}).catch(()=>null);
+    let r=GOOGLE_URL?await fetch(GOOGLE_URL,{cache:'no-store'}).catch(()=>null):null;
+    if(!r?.ok)r=await fetch(DATA_URL,{cache:'no-store',headers:{Accept:'application/vnd.github.raw'}}).catch(()=>null);
     if(!r?.ok)r=await fetch(DATA_BACKUP,{cache:'no-store'});
     if(!r.ok)throw new Error(r.status);
     const d=await r.json();updated=d._updated*1000;
@@ -125,7 +128,7 @@ async function load(){
   }catch(e){$('status').textContent='Could not load flight data — retrying in 2 minutes.';setTimeout(load,REFRESH_MS);return}
   status();render();setTimeout(load,REFRESH_MS);
 }
-function status(){if(updated)$('status').textContent=`Last checked ${ago(updated)} · next check within 5–10 minutes`}
+function status(){if(updated)$('status').textContent=`Last checked ${ago(updated)} · checked every ${GOOGLE_URL?'minute':'5–10 minutes'}`}
 setInterval(status,30e3);
 
 render();
