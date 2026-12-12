@@ -1,7 +1,7 @@
 # BOE flight tracker
 
 Tracks Boeing test callsigns BOE01–BOE04 (matched as BOE1, BOE01 or BOE001) using free public ADS-B data
-from airplanes.live or adsb.lol.
+from adsb.lol (adsb.fi as backup). The map shows what the GitHub watcher saved: these sources do not allow web pages to read them directly.
 
 ## Hosting on GitHub (nothing runs on your computer)
 1. Put these files in a **public** GitHub repository (Pages and unlimited Actions minutes are free for public repos).

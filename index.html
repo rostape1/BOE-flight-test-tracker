@@ -39,18 +39,9 @@ a{color:var(--sky)}
 <body>
 <aside>
   <h1>BOE flight tracker</h1>
-  <p class="sub">Watching Boeing test callsigns BOE01 to BOE04. Positions come from public ADS-B feeds.</p>
+  <p class="sub">Watching Boeing test callsigns BOE01 to BOE04. Positions from public ADS-B data, checked every 5 minutes. Takeoffs and landings are emailed to the family.</p>
   <div id="status">Starting…</div>
   <div id="flights"></div>
-
-  <h2>Alerts</h2>
-  <button id="bNotif">Enable browser alerts</button><button id="bTest" class="alt">Send test alert</button>
-  <label for="topic">ntfy.sh topic for phone push (optional)</label>
-  <input id="topic" placeholder="e.g. boe-alerts-7f3k2" autocomplete="off">
-  <label for="src">Data source</label>
-  <select id="src"><option value="adsblol">adsb.lol</option><option value="adsbfi">adsb.fi</option><option value="airplanes">airplanes.live</option><option value="github">GitHub copy (every 5 min)</option></select>
-  <label for="iv">Check every</label>
-  <select id="iv"><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option></select>
 
   <h2>Events</h2>
   <ul id="log"></ul>
@@ -61,13 +52,10 @@ a{color:var(--sky)}
 <script>
 {
 const DATA_URL='https://api.github.com/repos/rostape1/BOE-flight-test-tracker/contents/data.json?ref=data';
-const SRC={airplanes:'https://api.airplanes.live/v2/callsign/',adsblol:'https://api.adsb.lol/v2/callsign/',adsbfi:'https://opendata.adsb.fi/api/v2/callsign/'};
+const REFRESH_MS=120e3;          // GitHub allows 60 reads an hour per viewer
 const COLORS=['#ff5c8a','#ffd166','#5be3a1','#c49bff'];
-const LOST_MS=5*60e3;           // unseen this long while airborne = signal lost / probably landed
-const GAP_MS=1100;              // stay under 1 request per second
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const store={get(k,d){try{return localStorage.getItem(k)??d}catch{return d}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 
 const F=[1,2,3,4].map((n,i)=>({n,name:'BOE'+String(n).padStart(2,'0'),color:COLORS[i],
   variants:['BOE'+n,'BOE0'+n,'BOE00'+n],state:'unknown',ac:null,seenAt:0,trail:[],mk:null,ln:null}));
@@ -87,13 +75,13 @@ function render(){
   $('flights').innerHTML=F.map(f=>{
     const ac=f.ac, label={air:'Airborne',ground:'On ground',absent:'Not seen',unknown:'Checking'}[f.state];
     const det=ac?[ac.r,ac.t,fmtAlt(ac.alt_baro),ac.gs!=null?Math.round(ac.gs)+' kt':null,
-      f.seenAt?'seen '+new Date(f.seenAt).toLocaleTimeString():null].filter(Boolean).map(esc).join(' · '):'No signal';
+      f.seenAt?"seen "+ago(f.seenAt):null].filter(Boolean).map(esc).join(' · '):'No signal';
     return `<div class="fl" data-n="${f.n}"><span class="dot" style="background:${f.color}"></span><b>${f.name}</b>
       <span class="pill ${f.state}">${label}</span><div class="det">${det}${ac?.hex?` · <a href="${link(ac)}" target="_blank" rel="noopener">track</a>`:''}</div></div>`}).join('');
   for(const f of F){
     const p=pos(f.ac);
     if(!p){if(f.mk){f.mk.remove();f.ln.remove();f.mk=f.ln=null}continue}
-    const stale=Date.now()-f.seenAt>90e3;
+    const stale=Date.now()-f.seenAt>15*60e3;
     if(!f.mk){f.mk=L.marker(p,{icon:icon(f,stale)}).addTo(map);f.ln=L.polyline(f.trail,{color:f.color,weight:2,opacity:.7}).addTo(map)}
     else{f.mk.setLatLng(p).setIcon(icon(f,stale));f.ln.setLatLngs(f.trail)}
     f.mk.bindTooltip(`${f.name} ${esc(f.ac.r||'')} · ${fmtAlt(f.ac.alt_baro)}`);
@@ -105,95 +93,36 @@ $('flights').addEventListener('click',e=>{const el=e.target.closest('.fl');if(!e
 function log(msg){const li=document.createElement('li');const t=document.createElement('time');
   t.textContent=new Date().toLocaleTimeString();li.append(t,msg);$('log').prepend(li)}
 
-async function alertMe(title,body,url){
-  log(title+' — '+body);
-  try{if('Notification'in window&&Notification.permission==='granted')new Notification(title,{body})}catch{}
-  try{const ctx=new AudioContext(),o=ctx.createOscillator();o.frequency.value=880;o.connect(ctx.destination);o.start();o.stop(ctx.currentTime+.25)}catch{}
-  const topic=$('topic').value.trim();
-  if(topic)try{await fetch('https://ntfy.sh/'+encodeURIComponent(topic),{method:'POST',body,
-    headers:{Title:title,Tags:'airplane',...(url?{Click:url}:{})}})}catch(e){log('Phone push failed: '+e.message)}
-}
+function where(ac){const p=pos(ac);return p?`near ${p[0].toFixed(2)}, ${p[1].toFixed(2)}`:''}
+const ago=t=>{const m=Math.round((Date.now()-t)/60e3);return m<1?'just now':m===1?'1 minute ago':m<120?m+' minutes ago':Math.round(m/60)+' hours ago'};
+let updated=0,first=true;
 
-function where(ac){const p=pos(ac);return p?`near ${p[0].toFixed(3)}, ${p[1].toFixed(3)}`:'position unknown'}
-
-function update(f,ac,now){
-  const cur=ac?(ac.alt_baro==='ground'?'ground':'air'):'absent', prev=f.state;
-  if(ac){f.ac=ac;f.seenAt=now-(ac.seen||0)*1000;const p=pos(ac);
-    if(p&&cur==='air'){const l=f.trail.at(-1);if(!l||l[0]!==p[0]||l[1]!==p[1])f.trail.push(p);if(f.trail.length>2000)f.trail.shift()}}
-  if(prev==='unknown'){f.state=cur;if(cur!=='absent')log(`${f.name} is ${cur==='air'?'flying':'on the ground'} (${where(ac)})`);return}
-  if(cur===prev||(cur==='absent'&&prev==='air'&&now-f.seenAt<LOST_MS))return;
-  const tag=`${f.name}${f.ac?.r?' ('+f.ac.r+')':''}`;
-  if(cur==='air'){
-    f.trail=[pos(ac)].filter(Boolean);
-    const low=typeof ac.alt_baro==='number'&&ac.alt_baro<5000;
-    alertMe(prev==='ground'||low?`${tag} took off`:`${tag} is flying`,
-      `${prev==='ground'?'Departed':'Now airborne'} at ${fmtAlt(ac.alt_baro)}, ${where(ac)}`,link(ac));
-  }else if(cur==='ground'&&prev==='air'){
-    alertMe(`${tag} landed`,`On the ground ${where(ac)}`,link(ac));
-  }else if(cur==='absent'&&prev==='air'){
-    const a=f.ac?.alt_baro,low=typeof a==='number'&&a<3000;
-    alertMe(low?`${tag} probably landed`:`${tag} signal lost`,`Last seen at ${fmtAlt(a)}, ${where(f.ac)}`,link(f.ac));
-  }else if(cur==='ground')log(`${f.name} seen on the ground ${where(ac)}`);
-  f.state=cur;
-}
-
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-async function fetchT(url,opts={},ms=8000){   // give up on a source that doesn't answer
-  const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
-  try{return await fetch(url,{...opts,signal:c.signal})}finally{clearTimeout(t)}
-}
-
-async function loadGithub(){
-  try{const r=await fetchT(DATA_URL,{cache:'no-store',headers:{Accept:'application/vnd.github.raw'}});if(!r.ok)throw new Error(r.status);const d=await r.json();
-    for(const f of F){const rec=d[f.name]||{state:'absent'};
-      f.state=rec.state==='unknown'?'absent':rec.state;f.ac=rec.ac;f.seenAt=(rec.seen_at||0)*1000;
-      const p=pos(rec.ac);if(f.state==='air'&&p){const l=f.trail.at(-1);if(!l||l[0]!==p[0]||l[1]!==p[1])f.trail.push(p)}}
-    $('status').textContent=`Positions as of ${new Date(d._updated*1000).toLocaleTimeString()} (GitHub copy, refreshed every 5–10 min)`;
-    render();return true}
-  catch{return false}
-}
-
-async function pollGithub(){
-  if(!await loadGithub())$('status').textContent='No flight data reachable right now — will retry.';
-  render();setTimeout(poll,120e3);   // GitHub allows 60 of these an hour per viewer
-}
-
-async function poll(){
-  const sel=$('src');
-  if(sel.value==='github')return pollGithub();
-  let ok=0,fail=0;
-  for(const f of F){
-    const base=SRC[sel.value],re=new RegExp('^BOE0*'+f.n+'$');let best=null,fok=0;
-    for(const v of f.variants){
-      if(!f.seenAt&&f.state==='unknown')$('status').textContent=`Checking ${f.name}…`;
-      try{const r=await fetchT(base+v);if(!r.ok)throw new Error(r.status);const j=await r.json();ok++;fok++;
-        for(const ac of j.ac||j.aircraft||[])if(re.test((ac.flight||'').trim())&&(!best||(ac.seen||0)<(best.seen||0)))best=ac}
-      catch{fail++}
-      await sleep(GAP_MS);
-      if(!ok&&fail>=2)break;   // source unreachable: don't wait for every request
+async function load(){
+  try{
+    const r=await fetch(DATA_URL,{cache:'no-store',headers:{Accept:'application/vnd.github.raw'}});
+    if(!r.ok)throw new Error(r.status);
+    const d=await r.json();updated=d._updated*1000;
+    for(const f of F){
+      const rec=d[f.name]||{},st=rec.state==='air'||rec.state==='ground'?rec.state:'absent';
+      if(!first&&st!==f.state){
+        if(st==='air')log(`${f.name} is flying ${where(rec.ac)}`);
+        else if(st==='ground')log(`${f.name} is on the ground ${where(rec.ac)}`);
+        else if(f.state==='air')log(`${f.name} is no longer seen`);
+      }else if(first&&st!=='absent')log(`${f.name} is ${st==='air'?'flying':'on the ground'} ${where(rec.ac)}`);
+      if(st==='absent'&&f.state!=='absent')f.trail=[];
+      f.state=st;f.ac=st==='absent'?null:rec.ac;f.seenAt=(rec.seen_at||0)*1000;
+      const p=pos(f.ac);if(st==='air'&&p){const l=f.trail.at(-1);if(!l||l[0]!==p[0]||l[1]!==p[1])f.trail.push(p)}
     }
-    if(fok)update(f,best,Date.now());
-    render();
-    if(!ok&&fail>=2)break;
-  }
-  if(!ok){
-    const next={adsblol:'adsbfi',adsbfi:'airplanes'}[sel.value]||'github';
-    $('status').textContent=`Can't reach ${sel.selectedOptions[0].text}, trying ${sel.querySelector(`[value=${next}]`).text}…`;
-    sel.value=next;setTimeout(poll,500);return}
-  store.set('boe-src',sel.value);
-  $('status').textContent=`Updated ${new Date().toLocaleTimeString()} via ${sel.selectedOptions[0].text}${fail?` (${fail} requests failed)`:''}`;
-  setTimeout(poll,$('iv').value*1000);
+    if(first){const fly=F.find(f=>f.state==='air'&&pos(f.ac));if(fly)map.setView(pos(fly.ac),8)}
+    first=false;
+  }catch(e){$('status').textContent='Could not load flight data — retrying in 2 minutes.';setTimeout(load,REFRESH_MS);return}
+  status();render();setTimeout(load,REFRESH_MS);
 }
-
-for(const id of['topic','src','iv']){const v=store.get('boe-'+id);if(v&&v!=='github')$(id).value=v;$(id).addEventListener('change',()=>store.set('boe-'+id,$(id).value))}
-const nb=$('bNotif');
-const syncN=()=>{if(!('Notification'in window))nb.textContent='Browser alerts unavailable';else if(Notification.permission==='granted'){nb.textContent='Browser alerts on';nb.disabled=true}};
-nb.addEventListener('click',async()=>{try{await Notification.requestPermission()}catch{}syncN()});syncN();
-$('bTest').addEventListener('click',()=>alertMe('BOE tracker test','Alerts are working.'));
+function status(){if(updated)$('status').textContent=`Last checked ${ago(updated)} · next check within 5–10 minutes`}
+setInterval(status,30e3);
 
 render();
-// show GitHub's saved positions straight away, then switch to live data
-loadGithub().then(poll);
+load();
 }
 </script>
 </body>
