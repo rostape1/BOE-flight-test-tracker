@@ -48,7 +48,7 @@ a{color:var(--sky)}
   <label for="topic">ntfy.sh topic for phone push (optional)</label>
   <input id="topic" placeholder="e.g. boe-alerts-7f3k2" autocomplete="off">
   <label for="src">Data source</label>
-  <select id="src"><option value="airplanes">airplanes.live</option><option value="adsblol">adsb.lol</option><option value="adsbfi">adsb.fi</option><option value="github">GitHub copy (every 5 min)</option></select>
+  <select id="src"><option value="adsblol">adsb.lol</option><option value="adsbfi">adsb.fi</option><option value="airplanes">airplanes.live</option><option value="github">GitHub copy (every 5 min)</option></select>
   <label for="iv">Check every</label>
   <select id="iv"><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option></select>
 
@@ -138,14 +138,23 @@ function update(f,ac,now){
 }
 
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-async function pollGithub(){
-  const sel=$('src');
-  try{const r=await fetch(DATA_URL,{cache:'no-store',headers:{Accept:'application/vnd.github.raw'}});if(!r.ok)throw new Error(r.status);const d=await r.json();
+async function fetchT(url,opts={},ms=8000){   // give up on a source that doesn't answer
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
+  try{return await fetch(url,{...opts,signal:c.signal})}finally{clearTimeout(t)}
+}
+
+async function loadGithub(){
+  try{const r=await fetchT(DATA_URL,{cache:'no-store',headers:{Accept:'application/vnd.github.raw'}});if(!r.ok)throw new Error(r.status);const d=await r.json();
     for(const f of F){const rec=d[f.name]||{state:'absent'};
       f.state=rec.state==='unknown'?'absent':rec.state;f.ac=rec.ac;f.seenAt=(rec.seen_at||0)*1000;
       const p=pos(rec.ac);if(f.state==='air'&&p){const l=f.trail.at(-1);if(!l||l[0]!==p[0]||l[1]!==p[1])f.trail.push(p)}}
-    $('status').textContent=`Positions as of ${new Date(d._updated*1000).toLocaleTimeString()} (GitHub copy, refreshed every 5–10 min)`}
-  catch{$('status').textContent='No flight data reachable right now — will retry.'}
+    $('status').textContent=`Positions as of ${new Date(d._updated*1000).toLocaleTimeString()} (GitHub copy, refreshed every 5–10 min)`;
+    render();return true}
+  catch{return false}
+}
+
+async function pollGithub(){
+  if(!await loadGithub())$('status').textContent='No flight data reachable right now — will retry.';
   render();setTimeout(poll,120e3);   // GitHub allows 60 of these an hour per viewer
 }
 
@@ -156,8 +165,8 @@ async function poll(){
   for(const f of F){
     const base=SRC[sel.value],re=new RegExp('^BOE0*'+f.n+'$');let best=null,fok=0;
     for(const v of f.variants){
-      $('status').textContent=`Checking ${f.name}…`;
-      try{const r=await fetch(base+v);if(!r.ok)throw new Error(r.status);const j=await r.json();ok++;fok++;
+      if(!f.seenAt&&f.state==='unknown')$('status').textContent=`Checking ${f.name}…`;
+      try{const r=await fetchT(base+v);if(!r.ok)throw new Error(r.status);const j=await r.json();ok++;fok++;
         for(const ac of j.ac||j.aircraft||[])if(re.test((ac.flight||'').trim())&&(!best||(ac.seen||0)<(best.seen||0)))best=ac}
       catch{fail++}
       await sleep(GAP_MS);
@@ -168,7 +177,7 @@ async function poll(){
     if(!ok&&fail>=2)break;
   }
   if(!ok){
-    const next={airplanes:'adsblol',adsblol:'adsbfi'}[sel.value]||'github';
+    const next={adsblol:'adsbfi',adsbfi:'airplanes'}[sel.value]||'github';
     $('status').textContent=`Can't reach ${sel.selectedOptions[0].text}, trying ${sel.querySelector(`[value=${next}]`).text}…`;
     sel.value=next;setTimeout(poll,500);return}
   store.set('boe-src',sel.value);
@@ -182,7 +191,9 @@ const syncN=()=>{if(!('Notification'in window))nb.textContent='Browser alerts un
 nb.addEventListener('click',async()=>{try{await Notification.requestPermission()}catch{}syncN()});syncN();
 $('bTest').addEventListener('click',()=>alertMe('BOE tracker test','Alerts are working.'));
 
-render();poll();
+render();
+// show GitHub's saved positions straight away, then switch to live data
+loadGithub().then(poll);
 }
 </script>
 </body>
