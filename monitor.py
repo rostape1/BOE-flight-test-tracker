@@ -7,7 +7,7 @@ No packages needed (Python 3.8+ standard library only). Configure with environme
   TELEGRAM_BOT_TOKEN  + TELEGRAM_CHAT_ID   send via a Telegram bot instead / as well
   SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_TO   send by email (e.g. Gmail app password);
                       MAIL_TO can list several addresses separated by commas
-  BOE_SOURCE          airplanes (default) or adsblol
+  BOE_SOURCE          source to try first: adsblol (default), airplanes or adsbfi
   CALLMEBOT_PHONE + CALLMEBOT_APIKEY        WhatsApp via callmebot.com
   CALLMEBOT_FB_APIKEY                       Facebook Messenger via callmebot.com
   DISCORD_WEBHOOK_URL                       post to a Discord channel
@@ -21,8 +21,10 @@ import json, os, re, smtplib, sys, time, urllib.parse, urllib.request
 from email.message import EmailMessage
 
 SOURCES = {"airplanes": "https://api.airplanes.live/v2/callsign/",
-           "adsblol": "https://api.adsb.lol/v2/callsign/"}
-BASE = SOURCES[os.environ.get("BOE_SOURCE", "airplanes")]
+           "adsblol": "https://api.adsb.lol/v2/callsign/",
+           "adsbfi": "https://opendata.adsb.fi/api/v2/callsign/"}
+# Try the chosen source first, then the others: some refuse requests from cloud servers such as GitHub's.
+ORDER = [os.environ.get("BOE_SOURCE") or "adsblol"] + [k for k in SOURCES if k != (os.environ.get("BOE_SOURCE") or "adsblol")]
 INTERVAL = int(os.environ.get("BOE_INTERVAL", "60"))
 LOST_S = 300      # unseen this long while airborne -> "signal lost" / "probably landed"
 GAP_S = 1.1       # stay under 1 request per second
@@ -37,9 +39,22 @@ def log(msg):
 
 
 def fetch(callsign):
-    req = urllib.request.Request(BASE + urllib.parse.quote(callsign), headers=UA)
-    with urllib.request.urlopen(req, timeout=20) as r:
-        return json.load(r).get("ac") or []
+    """Return aircraft for a callsign from the first source that answers; that source is tried first next time."""
+    errors = []
+    for name in list(ORDER):
+        req = urllib.request.Request(SOURCES[name] + urllib.parse.quote(callsign), headers=UA)
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                data = json.load(r)
+            if ORDER[0] != name:
+                log(f"using {name}")
+                ORDER.remove(name)
+                ORDER.insert(0, name)
+            return data.get("ac") or data.get("aircraft") or []
+        except Exception as e:
+            errors.append(f"{name}: {e}")
+            time.sleep(GAP_S)
+    raise RuntimeError("; ".join(errors))
 
 
 def pos(ac):
@@ -199,7 +214,7 @@ def main():
             log("No data this round (source unreachable).")
         save_state()
         return
-    log(f"Watching BOE01-BOE04 via {BASE} every {INTERVAL}s")
+    log(f"Watching BOE01-BOE04 via {', '.join(ORDER)} every {INTERVAL}s")
     while True:
         if not poll_once():
             log("No data this round (source unreachable); retrying.")

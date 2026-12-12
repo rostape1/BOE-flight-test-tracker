@@ -48,7 +48,7 @@ a{color:var(--sky)}
   <label for="topic">ntfy.sh topic for phone push (optional)</label>
   <input id="topic" placeholder="e.g. boe-alerts-7f3k2" autocomplete="off">
   <label for="src">Data source</label>
-  <select id="src"><option value="airplanes">airplanes.live</option><option value="adsblol">adsb.lol</option><option value="github">GitHub copy (every 5 min)</option></select>
+  <select id="src"><option value="airplanes">airplanes.live</option><option value="adsblol">adsb.lol</option><option value="adsbfi">adsb.fi</option><option value="github">GitHub copy (every 5 min)</option></select>
   <label for="iv">Check every</label>
   <select id="iv"><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option></select>
 
@@ -61,7 +61,7 @@ a{color:var(--sky)}
 <script>
 {
 const DATA_URL='https://raw.githubusercontent.com/rostape1/BOE-flight-test-tracker/data/data.json';
-const SRC={airplanes:'https://api.airplanes.live/v2/callsign/',adsblol:'https://api.adsb.lol/v2/callsign/'};
+const SRC={airplanes:'https://api.airplanes.live/v2/callsign/',adsblol:'https://api.adsb.lol/v2/callsign/',adsbfi:'https://opendata.adsb.fi/api/v2/callsign/'};
 const COLORS=['#ff5c8a','#ffd166','#5be3a1','#c49bff'];
 const LOST_MS=5*60e3;           // unseen this long while airborne = signal lost / probably landed
 const GAP_MS=1100;              // stay under 1 request per second
@@ -158,7 +158,7 @@ async function poll(){
     for(const v of f.variants){
       $('status').textContent=`Checking ${f.name}…`;
       try{const r=await fetch(base+v);if(!r.ok)throw new Error(r.status);const j=await r.json();ok++;fok++;
-        for(const ac of j.ac||[])if(re.test((ac.flight||'').trim())&&(!best||(ac.seen||0)<(best.seen||0)))best=ac}
+        for(const ac of j.ac||j.aircraft||[])if(re.test((ac.flight||'').trim())&&(!best||(ac.seen||0)<(best.seen||0)))best=ac}
       catch{fail++}
       await sleep(GAP_MS);
       if(!ok&&fail>=2)break;   // source unreachable: don't wait for every request
@@ -168,7 +168,7 @@ async function poll(){
     if(!ok&&fail>=2)break;
   }
   if(!ok){
-    const next=sel.value==='airplanes'?'adsblol':'github';
+    const next={airplanes:'adsblol',adsblol:'adsbfi'}[sel.value]||'github';
     $('status').textContent=`Can't reach ${sel.selectedOptions[0].text}, trying ${sel.querySelector(`[value=${next}]`).text}…`;
     sel.value=next;setTimeout(poll,500);return}
   store.set('boe-src',sel.value);
