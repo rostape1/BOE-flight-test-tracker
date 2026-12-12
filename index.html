@@ -60,7 +60,7 @@ a{color:var(--sky)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
-const DATA_URL='https://raw.githubusercontent.com/rostape1/BOE-flight-test-tracker/data/data.json';
+const DATA_URL='https://api.github.com/repos/rostape1/BOE-flight-test-tracker/contents/data.json?ref=data';
 const SRC={airplanes:'https://api.airplanes.live/v2/callsign/',adsblol:'https://api.adsb.lol/v2/callsign/',adsbfi:'https://opendata.adsb.fi/api/v2/callsign/'};
 const COLORS=['#ff5c8a','#ffd166','#5be3a1','#c49bff'];
 const LOST_MS=5*60e3;           // unseen this long while airborne = signal lost / probably landed
@@ -140,13 +140,13 @@ function update(f,ac,now){
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function pollGithub(){
   const sel=$('src');
-  try{const r=await fetch(DATA_URL+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error(r.status);const d=await r.json();
+  try{const r=await fetch(DATA_URL,{cache:'no-store',headers:{Accept:'application/vnd.github.raw'}});if(!r.ok)throw new Error(r.status);const d=await r.json();
     for(const f of F){const rec=d[f.name]||{state:'absent'};
       f.state=rec.state==='unknown'?'absent':rec.state;f.ac=rec.ac;f.seenAt=(rec.seen_at||0)*1000;
       const p=pos(rec.ac);if(f.state==='air'&&p){const l=f.trail.at(-1);if(!l||l[0]!==p[0]||l[1]!==p[1])f.trail.push(p)}}
     $('status').textContent=`Positions as of ${new Date(d._updated*1000).toLocaleTimeString()} (GitHub copy, refreshed every 5–10 min)`}
   catch{$('status').textContent='No flight data reachable right now — will retry.'}
-  render();setTimeout(poll,60e3);
+  render();setTimeout(poll,120e3);   // GitHub allows 60 of these an hour per viewer
 }
 
 async function poll(){
