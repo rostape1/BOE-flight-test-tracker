@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boeing test flights</title>
+<meta name="description" content="Family watch of Boeing test flights BOE001 to BOE004.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0c100f;--panel:#111614;--line:#26302c;--ink:#dbe5df;--dim:#7f8f88;--air:#7ee8a6;--gnd:#7cc7e8;--warn:#f5b942;
+  --mono:"B612 Mono",ui-monospace,Menlo,monospace}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "B612",system-ui,sans-serif;display:grid;grid-template-columns:400px 1fr;grid-template-rows:100vh}
+@media(max-width:820px){body{grid-template-columns:1fr;grid-template-rows:56vh auto}#map{order:-1}}
+aside{overflow-y:auto;border-right:1px solid var(--line);background:var(--panel)}
+header{padding:18px 18px 14px;border-bottom:1px solid var(--line)}
+h1{font-size:24px;line-height:1.1;margin:0;font-weight:700;letter-spacing:.01em}
+.sub{margin:4px 0 0;color:var(--dim);font-size:14px}
+#status{margin-top:10px;font:13px var(--mono);color:var(--dim)}
+#status.old{color:var(--warn)}
+#map{height:100%;background:#0a0d0c}
+.tiles{filter:grayscale(1) invert(1) brightness(.62) contrast(1.15)}
+
+/* flight strips */
+.strip{display:grid;grid-template-columns:6px 1fr auto;grid-template-areas:"bar cs st" "bar data data" "bar foot foot";
+  gap:2px 12px;padding:10px 14px 10px 0;border-bottom:1px solid var(--line);cursor:pointer;font-family:var(--mono)}
+.strip:hover{background:#151b19}
+.bar{grid-area:bar;background:var(--line)}
+.strip.air .bar{background:var(--air)}.strip.ground .bar{background:var(--gnd)}
+.cs{grid-area:cs;font-size:18px;font-weight:700;letter-spacing:.04em}
+.st{grid-area:st;font-size:13px;font-weight:700;color:var(--dim);align-self:center}
+.air .st{color:var(--air)}.ground .st{color:var(--gnd)}
+.data{grid-area:data;display:flex;flex-wrap:wrap;gap:2px 18px;font-size:14px}
+.data span{white-space:nowrap}.data .k{color:var(--dim);margin-right:5px}
+.foot{grid-area:foot;font-size:12px;color:var(--dim);display:flex;flex-wrap:wrap;gap:4px 14px}
+.strip.absent .data{display:none}
+a{color:var(--gnd)}
+a:focus-visible,.strip:focus-visible{outline:2px solid var(--warn);outline-offset:-2px}
+
+h2{font:700 13px var(--mono);color:var(--dim);margin:18px 18px 6px;letter-spacing:.06em}
+#log{list-style:none;margin:0 0 18px;padding:0 18px;font:12px/1.5 var(--mono);color:var(--dim)}
+#log li{padding:3px 0}#log time{color:var(--ink);margin-right:8px}
+
+/* radar symbol + data tag */
+.plane{background:none;border:0}
+.sym{position:relative;width:24px;height:24px}
+.sym svg{display:block}
+.tag{position:absolute;left:30px;top:-26px;font:700 12px/1.25 var(--mono);color:var(--c);white-space:nowrap;
+  text-shadow:0 0 3px #000,0 0 3px #000}
+.tag::before{content:"";position:absolute;left:-14px;top:22px;width:16px;border-top:1px solid var(--c);transform:rotate(-40deg);transform-origin:right}
+.stale{opacity:.45}
+.leaflet-container{font-family:var(--mono)}
+.leaflet-control-attribution{background:rgba(12,16,15,.8)!important;color:var(--dim)!important}
+.leaflet-control-attribution a{color:var(--dim)!important}
+</style>
+</head>
+<body>
+<aside>
+  <header>
+    <h1>Boeing test flights</h1>
+    <p class="sub">Family watch · BOE001 to BOE004</p>
+    <div id="status">Loading…</div>
+  </header>
+  <div id="flights"></div>
+  <h2>Log</h2>
+  <ul id="log"></ul>
+</aside>
+<div id="map"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+// Flight data published by the Google Apps Script (google/Code.gs), updated every minute
+const GOOGLE_URL='https://script.google.com/macros/s/AKfycbyVx_146wpUTIBOS_ctT1geXM0TJ1rX8geW8lpD4iyr5aNtSYLrrLKFZPjrlhH1cFxc3g/exec';
+const REFRESH_MS=60e3;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+
+const F=[1,2,3,4].map(n=>({n,name:'BOE'+String(n).padStart(3,'0'),old:'BOE'+String(n).padStart(2,'0'),
+  state:'unknown',ac:null,seenAt:0,trail:[],mk:null,ln:null}));
+
+const map=L.map('map',{worldCopyJump:true}).setView([47.5,-122.3],6);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:'tiles',
+  attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
+
+// aviation-style values
+const alt=a=>a==null?'—':a==='ground'?'GND':a>=18000?'FL'+String(Math.round(a/100)).padStart(3,'0'):Math.round(a/100)*100+' FT';
+const tagAlt=a=>a==null?'---':a==='ground'?'GND':String(Math.round(a/100)).padStart(3,'0');
+const hdg=t=>t==null?'—':String(Math.round(t)%360).padStart(3,'0')+'°';
+const clock=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',timeZoneName:'short'});
+const pos=ac=>ac?.lat!=null?[ac.lat,ac.lon]:ac?.lastPosition?[ac.lastPosition.lat,ac.lastPosition.lon]:null;
+const link=ac=>ac?.hex?`https://globe.adsb.lol/?icao=${ac.hex}`:'';
+const col=f=>f.state==='ground'?'var(--gnd)':'var(--air)';
+
+const icon=(f,stale)=>L.divIcon({className:'plane',iconSize:[24,24],iconAnchor:[12,12],
+  html:`<div class="sym${stale?' stale':''}" style="--c:${col(f)}"><svg width="24" height="24" viewBox="0 0 24 24" style="transform:rotate(${f.ac?.track||0}deg)"><path fill="none" stroke="currentColor" style="color:${col(f)}" stroke-width="1.6" stroke-linejoin="round" d="M12 2.5c.7 0 1.1.7 1.1 1.8v5.1l7.4 4.3v1.8l-7.4-2.2v4.6l2.1 1.5v1.2L12 19.8l-3.2.8v-1.2l2.1-1.5v-4.6l-7.4 2.2V13.7l7.4-4.3V4.3c0-1.1.4-1.8 1.1-1.8z"/></svg>
+  <div class="tag">${f.name}<br>${tagAlt(f.ac?.alt_baro)} ${f.ac?.gs!=null?String(Math.round(f.ac.gs)).padStart(3,'0'):'---'}</div></div>`});
+
+function render(){
+  $('flights').innerHTML=F.map(f=>{
+    const ac=f.ac,st={air:'AIRBORNE',ground:'ON GROUND',absent:'NO SIGNAL',unknown:'…'}[f.state];
+    const data=ac?[['ALT',alt(ac.alt_baro)],['SPD',ac.gs!=null?Math.round(ac.gs)+' KT':'—'],['HDG',hdg(ac.track)],['TYPE',ac.t],['REG',ac.r]]
+      .map(([k,v])=>`<span><span class="k">${k}</span>${esc(v||'—')}</span>`).join(''):'';
+    const foot=ac?[f.seenAt?'Seen '+esc(clock(f.seenAt)):'',ac.hex&&f.state==='air'?`<a href="${link(ac)}" target="_blank" rel="noopener">Live track ↗</a>`:''].filter(Boolean).join(''):'';
+    return `<div class="strip ${f.state}" data-n="${f.n}" tabindex="0"><span class="bar"></span><span class="cs">${f.name}</span>
+      <span class="st">${st}</span><div class="data">${data}</div><div class="foot">${foot}</div></div>`}).join('');
+  for(const f of F){
+    const p=pos(f.ac);
+    if(!p){if(f.mk){f.mk.remove();f.ln.remove();f.mk=f.ln=null}continue}
+    const stale=Date.now()-f.seenAt>15*60e3;
+    if(!f.mk){f.mk=L.marker(p,{icon:icon(f,stale)}).addTo(map);f.ln=L.polyline(f.trail,{color:'#7ee8a6',weight:1.5,opacity:.6,dashArray:'2 6'}).addTo(map)}
+    else{f.mk.setLatLng(p).setIcon(icon(f,stale));f.ln.setLatLngs(f.trail)}
+  }
+}
+const focus=el=>{const f=F[el.dataset.n-1],p=pos(f.ac);if(p)map.setView(p,Math.max(map.getZoom(),10))};
+$('flights').addEventListener('click',e=>{const el=e.target.closest('.strip');if(el&&!e.target.closest('a'))focus(el)});
+$('flights').addEventListener('keydown',e=>{const el=e.target.closest('.strip');if(el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();focus(el)}});
+
+function log(msg){const li=document.createElement('li');const t=document.createElement('time');
+  t.textContent=clock(Date.now());li.append(t,msg);$('log').prepend(li)}
+function where(ac){const p=pos(ac);return p?` ${p[0].toFixed(2)}, ${p[1].toFixed(2)}`:''}
+const ago=t=>{const m=Math.round((Date.now()-t)/60e3);return m<1?'just now':m===1?'1 min ago':m<120?m+' min ago':Math.round(m/60)+' h ago'};
+let updated=0,first=true;
+
+async function load(){
+  try{
+    const r=await fetch(GOOGLE_URL,{cache:'no-store'});
+    if(!r.ok)throw new Error(r.status);
+    const d=await r.json();
+    updated=d._updated*1000;
+    for(const f of F){
+      const rec=d[f.name]||d[f.old]||{},st=rec.state==='air'||rec.state==='ground'?rec.state:'absent';
+      if(!first&&st!==f.state){
+        if(st==='air')log(`${f.name} airborne${where(rec.ac)}`);
+        else if(st==='ground')log(`${f.name} on ground${where(rec.ac)}`);
+        else if(f.state==='air')log(`${f.name} signal lost`);
+      }else if(first&&st!=='absent')log(`${f.name} ${st==='air'?'airborne':'on ground'}${where(rec.ac)}`);
+      if(rec.trail?.length)f.trail=rec.trail.slice();else if(st==='absent'&&f.state!=='absent')f.trail=[];
+      f.state=st;f.ac=st==='absent'?null:rec.ac;f.seenAt=(rec.seen_at||0)*1000;
+      const p=pos(f.ac);if(st==='air'&&p){const l=f.trail.at(-1);if(!l||l[0]!==p[0]||l[1]!==p[1])f.trail.push(p)}
+    }
+    if(first){const pts=F.filter(f=>f.state==='air'&&pos(f.ac)).map(f=>pos(f.ac));if(pts.length)map.fitBounds(pts,{padding:[70,70],maxZoom:9})}
+    first=false;
+  }catch(e){$('status').textContent='Could not load flight data — retrying in a minute.';$('status').className='old';setTimeout(load,REFRESH_MS);return}
+  status();render();setTimeout(load,REFRESH_MS);
+}
+function status(){if(!updated)return;const old=Date.now()-updated>20*60e3;
+  $('status').className=old?'old':'';
+  $('status').textContent=old?`Data out of date — last update ${ago(updated)}. Positions may be wrong.`:`Updated ${clock(updated)} · every minute`}
+setInterval(status,30e3);
+
+render();
+load();
+}
+</script>
+</body>
+</html>
