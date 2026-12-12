@@ -118,6 +118,8 @@ const hdg=t=>t==null?'—':String(Math.round(t)%360).padStart(3,'0')+'°';
 const clock=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',timeZoneName:'short'});
 const pos=ac=>ac?.lat!=null?[ac.lat,ac.lon]:ac?.lastPosition?[ac.lastPosition.lat,ac.lastPosition.lon]:null;
 const link=ac=>ac?.hex?`https://globe.adsb.lol/?icao=${ac.hex}`:'';
+const AIRCRAFT={B778:'777-8 (777X)',B779:'777-9 (777X)',B37M:'737 MAX 7',B38M:'737 MAX 8',B39M:'737 MAX 9',B3XM:'737 MAX 10',
+  B788:'787-8',B789:'787-9',B78X:'787-10',B748:'747-8',B77W:'777-300ER',B77L:'777-200LR / 777F',B772:'777-200',B763:'767-300',B764:'767-400',B762:'767-200'};
 const col=f=>f.state==='ground'?'var(--gnd)':'var(--air)';
 
 const icon=(f,stale,left)=>L.divIcon({className:'plane',iconSize:[24,24],iconAnchor:[12,12],
@@ -127,7 +129,7 @@ const icon=(f,stale,left)=>L.divIcon({className:'plane',iconSize:[24,24],iconAnc
 function render(){
   $('flights').innerHTML=F.map(f=>{
     const ac=f.ac,st={air:'AIRBORNE',ground:'ON GROUND',absent:'NO SIGNAL',unknown:'…'}[f.state];
-    const data=ac?[['ALT',alt(ac.alt_baro)],['SPD',ac.gs!=null?Math.round(ac.gs)+' kt':'—'],['HDG',hdg(ac.track)],['TYPE',ac.t],['REG',ac.r]]
+    const data=ac?[['ALT',alt(ac.alt_baro)],['SPD',ac.gs!=null?Math.round(ac.gs)+' kt':'—'],['HDG',hdg(ac.track)],['AIRCRAFT',AIRCRAFT[ac.t]||'—'],['CODE',ac.t],['REG',ac.r]]
       .map(([k,v])=>`<span><span class="k">${k}</span>${esc(v||'—')}</span>`).join(''):'';
     const foot=ac?[f.seenAt?'Seen '+esc(clock(f.seenAt)):'',ac.hex&&f.state==='air'?`<a href="${link(ac)}" target="_blank" rel="noopener">Live track ↗</a>`:''].filter(Boolean).join(''):'';
     return `<div class="strip ${f.state}" data-n="${f.n}" tabindex="0"><span class="bar"></span><span class="cs">${f.name}</span>
