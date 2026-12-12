@@ -40,6 +40,8 @@ h1{font-size:24px;line-height:1.1;margin:0;font-weight:700;letter-spacing:.01em}
 a{color:var(--gnd)}
 a:focus-visible,.strip:focus-visible{outline:2px solid var(--warn);outline-offset:-2px}
 
+.radio{display:grid;gap:2px;padding:14px 18px;border-bottom:1px solid var(--line);font-size:14px}
+.radio a{font-weight:700}.radio span{color:var(--dim);font-size:12px}
 h2{font:700 13px var(--mono);color:var(--dim);margin:18px 18px 6px;letter-spacing:.06em}
 #log{list-style:none;margin:0 0 18px;padding:0 18px;font:12px/1.5 var(--mono);color:var(--dim)}
 #log li{padding:3px 0}#log time{color:var(--ink);margin-right:8px}
@@ -87,6 +89,7 @@ a{color:#0039a6}
     <div id="status">Loading…</div>
   </header>
   <div id="flights"></div>
+  <div class="radio"><a href="https://www.liveatc.net/search/?icao=KBFI" target="_blank" rel="noopener">Listen to Boeing Field tower ↗</a><span>Live ATC radio on LiveATC.net (audio only)</span></div>
   <h2>Log</h2>
   <ul id="log"></ul>
 </aside>
