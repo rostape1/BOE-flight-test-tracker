@@ -30,7 +30,7 @@ GAP_S = 1.1       # stay under 1 request per second
 UA = {"User-Agent": "boe-tracker/1.0"}
 
 FLIGHTS = [{"n": n, "name": f"BOE{n:03d}", "variants": [f"BOE{n}", f"BOE0{n}", f"BOE00{n}"],
-            "state": "unknown", "ac": None, "seen_at": 0.0} for n in range(1, 5)]
+            "state": "unknown", "ac": None, "seen_at": 0.0, "trail": []} for n in range(1, 5)]
 
 
 def log(msg):
@@ -136,6 +136,12 @@ def update(f, ac, now):
     prev = f["state"]
     if ac:
         f["ac"], f["seen_at"] = ac, now - float(ac.get("seen") or 0)
+    p = pos(ac)
+    if cur == "air" and p:
+        if prev in ("ground", "absent"):
+            f["trail"] = []          # new flight: start a fresh path
+        if not f["trail"] or f["trail"][-1] != [p[0], p[1]]:
+            f["trail"] = (f["trail"] + [[p[0], p[1]]])[-500:]
     if prev == "unknown":
         f["state"] = cur
         if cur != "absent":
@@ -182,7 +188,7 @@ def poll_once():
 
 
 STATE_FILE = os.environ.get("STATE_FILE", "boe_state.json")
-KEEP = ("state", "ac", "seen_at")
+KEEP = ("state", "ac", "seen_at", "trail")
 
 
 def load_state():

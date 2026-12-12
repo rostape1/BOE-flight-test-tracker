@@ -24,6 +24,7 @@ h2{font-size:15px;font-weight:600;margin:24px 0 8px;color:var(--sky)}
 .fl b{font-size:18px;font-weight:600}
 .fl .det{grid-column:2/4;color:var(--mute);font-size:13px}
 .pill{font-size:13px;padding:2px 10px;border-radius:99px;background:#1d4570;color:var(--mute)}
+.live{grid-column:2/4;justify-self:start;margin-top:6px;padding:8px 14px;border-radius:8px;background:var(--sky);color:#0a2540;font-weight:600;text-decoration:none}
 .pill.air{background:var(--pink);color:#fff}.pill.ground{background:var(--sky);color:#0a2540}
 #log{list-style:none;margin:0;padding:0;font-size:13px}
 #log li{padding:6px 0;border-bottom:1px solid var(--line)}#log time{color:var(--mute);margin-right:6px}
@@ -82,12 +83,12 @@ function render(){
     const det=ac?[ac.r,ac.t,fmtAlt(ac.alt_baro),ac.gs!=null?Math.round(ac.gs)+' kt':null,
       f.seenAt?"seen "+ago(f.seenAt):null].filter(Boolean).map(esc).join(' · '):'No signal';
     return `<div class="fl" data-n="${f.n}"><span class="dot" style="background:${f.color}"></span><b>${f.name}</b>
-      <span class="pill ${f.state}">${label}</span><div class="det">${det}${ac?.hex?` · <a href="${link(ac)}" target="_blank" rel="noopener">track</a>`:''}</div></div>`}).join('');
+      <span class="pill ${f.state}">${label}</span><div class="det">${det}</div>${ac?.hex&&f.state==='air'?`<a class="live" href="${link(ac)}" target="_blank" rel="noopener">Live track on adsb.lol ↗</a>`:''}</div>`}).join('');
   for(const f of F){
     const p=pos(f.ac);
     if(!p){if(f.mk){f.mk.remove();f.ln.remove();f.mk=f.ln=null}continue}
     const stale=Date.now()-f.seenAt>15*60e3;
-    if(!f.mk){f.mk=L.marker(p,{icon:icon(f,stale)}).addTo(map);f.ln=L.polyline(f.trail,{color:f.color,weight:2,opacity:.7}).addTo(map)}
+    if(!f.mk){f.mk=L.marker(p,{icon:icon(f,stale)}).addTo(map);f.ln=L.polyline(f.trail,{color:f.color,weight:3,opacity:.85,dashArray:'6 6'}).addTo(map)}
     else{f.mk.setLatLng(p).setIcon(icon(f,stale));f.ln.setLatLngs(f.trail)}
     f.mk.bindTooltip(`${f.name} ${esc(f.ac.r||'')} · ${fmtAlt(f.ac.alt_baro)}`);
   }
@@ -115,7 +116,7 @@ async function load(){
         else if(st==='ground')log(`${f.name} is on the ground ${where(rec.ac)}`);
         else if(f.state==='air')log(`${f.name} is no longer seen`);
       }else if(first&&st!=='absent')log(`${f.name} is ${st==='air'?'flying':'on the ground'} ${where(rec.ac)}`);
-      if(st==='absent'&&f.state!=='absent')f.trail=[];
+      if(rec.trail?.length)f.trail=rec.trail.slice();else if(st==='absent'&&f.state!=='absent')f.trail=[];
       f.state=st;f.ac=st==='absent'?null:rec.ac;f.seenAt=(rec.seen_at||0)*1000;
       const p=pos(f.ac);if(st==='air'&&p){const l=f.trail.at(-1);if(!l||l[0]!==p[0]||l[1]!==p[1])f.trail.push(p)}
     }
