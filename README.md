@@ -13,6 +13,7 @@ The map shows a yellow "out of date" warning if the Google script stops updating
 ## Alerts
 - **took off**: on the ground, then airborne (or first seen airborne below 5,000 ft)
 - **is flying**: first seen airborne at altitude (took off somewhere without receiver coverage)
+- **landing soon** (Google script only): descending toward Boeing Field, Paine Field or Moses Lake, about 15 min out by straight-line estimate; at most one per hour per plane
 - **landed**: airborne, then on the ground
 - **probably landed / signal lost**: no signal for 5 min (below 3,000 ft means probably landed)
 

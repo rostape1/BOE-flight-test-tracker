@@ -16,7 +16,15 @@ const CONFIG = {
 
 const SOURCES = ['https://api.adsb.lol/v2/callsign/', 'https://opendata.adsb.fi/api/v2/callsign/'];
 const LOST_S = 300;      // unseen this long while airborne -> "probably landed" / "signal lost"
-const TRAIL_MAX = 150;   // positions kept per flight (Script Properties hold ~9 KB per flight)
+const TRAIL_MAX = 150;
+// "Landing soon" alert: one email when a plane is descending toward one of these ~15 min out.
+const AIRPORTS = [
+  { name: 'Boeing Field', lat: 47.5300, lon: -122.3019 },   // KBFI, Seattle
+  { name: 'Paine Field', lat: 47.9063, lon: -122.2816 },    // KPAE, Everett
+  { name: 'Moses Lake', lat: 47.2077, lon: -119.3202 },     // KMWH, Grant County International
+];
+const SOON_MIN = 15;        // alert when the estimated time to landing drops to this many minutes
+const SOON_REPEAT_S = 3600; // after an alert, stay quiet this long (practice approaches, go-arounds)   // positions kept per flight (Script Properties hold ~9 KB per flight)
 const FLIGHTS = [1, 2, 3, 4].map(n => ({
   n,
   name: 'BOE' + String(n).padStart(3, '0'),
@@ -121,7 +129,7 @@ function fetchAllFlights_(props) {
 }
 
 function slim_(ac) {
-  const keep = ['hex', 'flight', 'r', 't', 'alt_baro', 'gs', 'track', 'lat', 'lon', 'seen'];
+  const keep = ['hex', 'flight', 'r', 't', 'alt_baro', 'gs', 'track', 'lat', 'lon', 'seen', 'baro_rate', 'geom_rate'];
   const o = {};
   keep.forEach(k => { if (ac[k] !== undefined) o[k] = ac[k]; });
   if (o.lat === undefined && ac.lastPosition) { o.lat = ac.lastPosition.lat; o.lon = ac.lastPosition.lon; }
@@ -140,6 +148,7 @@ function trackLink_(ac) { return ac && ac.hex ? 'https://globe.adsb.lol/?icao=' 
 function update_(f, st, ac, now) {
   const cur = !ac ? 'absent' : ac.alt_baro === 'ground' ? 'ground' : 'air';
   const prev = st.state;
+  const prevAc = st.ac;
   if (ac) { st.ac = ac; st.seen_at = now - Number(ac.seen || 0); }
   const p = pos_(ac);
   if (cur === 'air' && p) {
@@ -148,6 +157,7 @@ function update_(f, st, ac, now) {
     const last = st.trail[st.trail.length - 1];
     if (!last || last[0] !== pt[0] || last[1] !== pt[1]) st.trail = st.trail.concat([pt]).slice(-TRAIL_MAX);
   }
+  if (cur === 'air' && prev === 'air') landingSoon_(f, st, ac, prevAc, now);
   if (prev === 'unknown') { st.state = cur; return; }
   if (cur === prev || (cur === 'absent' && prev === 'air' && now - st.seen_at < LOST_S)) return;
   const last = st.ac || {};
@@ -163,6 +173,49 @@ function update_(f, st, ac, now) {
     send_(low ? tag + ' probably landed' : tag + ' signal lost', 'Last seen at ' + fmtAlt_(a) + ', ' + where_(last), trackLink_(last));
   }
   st.state = cur;
+}
+
+/** Distance in nautical miles and bearing in degrees from point a to point b. */
+function distBearing_(a, b) {
+  const r = Math.PI / 180, la1 = a[0] * r, la2 = b[0] * r, dl = (b[1] - a[1]) * r;
+  const d = 2 * Math.asin(Math.sqrt(Math.sin((la2 - la1) / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin(dl / 2) ** 2));
+  const brg = Math.atan2(Math.sin(dl) * Math.cos(la2), Math.cos(la1) * Math.sin(la2) - Math.sin(la1) * Math.cos(la2) * Math.cos(dl));
+  return { nm: d * 3440.065, deg: (brg / r + 360) % 360 };
+}
+
+/**
+ * Estimate only: test flights file no arrival time. Fires when the plane is descending, below
+ * 18,000 ft, pointed roughly at an airport (or already within 15 NM of it and low), and the
+ * straight-line time at its current speed, plus a few minutes for the approach, is about 15 minutes
+ * or less. Boeing Field and Paine Field are close, so a plane from the north can fit both: then the
+ * email names both, nearest first.
+ */
+function landingSoon_(f, st, ac, prevAc, now) {
+  const p = pos_(ac), alt = ac.alt_baro;
+  if (!p || typeof alt !== 'number' || alt > 18000) return;
+  if (st.soon_at && now - st.soon_at < SOON_REPEAT_S) return;
+  const rate = ac.baro_rate != null ? ac.baro_rate : ac.geom_rate;
+  const prevAlt = prevAc && typeof prevAc.alt_baro === 'number' ? prevAc.alt_baro : null;
+  const descending = rate != null ? rate < -300 : prevAlt != null && alt < prevAlt - 200;
+  if (!descending) return;
+  const gs = Math.max(Number(ac.gs) || 0, 140);
+  const hits = AIRPORTS.map(apt => {
+    const db = distBearing_(p, [apt.lat, apt.lon]);
+    const off = Math.abs(((Number(ac.track) - db.deg) + 540) % 360 - 180);
+    return { apt, nm: db.nm, toward: off <= 30 || (db.nm <= 15 && alt < 5000), eta: db.nm / gs * 60 + 3 };
+  }).filter(h => h.toward && h.eta <= SOON_MIN).sort((a, b) => a.nm - b.nm);
+  if (!hits.length) return;
+  st.soon_at = now;
+  const h = hits[0], mins = Math.max(1, Math.round(h.eta));
+  const at = Utilities.formatDate(new Date((now + mins * 60) * 1000), 'America/Los_Angeles', 'h:mm a');
+  const names = hits.map(x => x.apt.name).join(' or ');
+  const tag = f.name + (ac.r ? ' (' + ac.r + ')' : '');
+  send_(tag + ' landing soon at ' + names,
+        'Estimated landing in about ' + mins + ' min (around ' + at + '). Now ' + Math.round(h.nm * 1.15078) +
+        ' miles from ' + h.apt.name + ' at ' + fmtAlt_(alt) + ', descending.' +
+        (hits.length > 1 ? ' It is lined up for both airports, so it could be either.' : '') +
+        ' This is an estimate: test flights sometimes do practice approaches.',
+        trackLink_(ac));
 }
 
 function send_(title, body, url) {
