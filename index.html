@@ -128,7 +128,7 @@ async function load(){
       f.state=st;f.ac=st==='absent'?null:rec.ac;f.seenAt=(rec.seen_at||0)*1000;
       const p=pos(f.ac);if(st==='air'&&p){const l=f.trail.at(-1);if(!l||l[0]!==p[0]||l[1]!==p[1])f.trail.push(p)}
     }
-    if(first){const fly=F.find(f=>f.state==='air'&&pos(f.ac));if(fly)map.setView(pos(fly.ac),9)}
+    if(first){const pts=F.filter(f=>f.state==='air'&&pos(f.ac)).map(f=>pos(f.ac));if(pts.length)map.fitBounds(pts,{padding:[60,60],maxZoom:9})}
     first=false;
   }catch(e){$('status').textContent='Could not load flight data — retrying in 2 minutes.';setTimeout(load,REFRESH_MS);return}
   status();render();setTimeout(load,REFRESH_MS);
