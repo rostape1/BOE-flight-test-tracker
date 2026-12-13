@@ -1,0 +1,35 @@
+name: Fetch flight history
+# Adds BOE001-BOE004 flights from adsb.lol's daily archive to flights/ for the replay viewer.
+# Runs a few times a day and picks up any published day of the last week not done yet.
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "Redo one UTC day (YYYY-MM-DD); leave empty for any new days"
+        required: false
+permissions:
+  contents: write
+  actions: write
+concurrency: fetch-flights
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/fetch_flights.py ${{ inputs.date }}
+      - name: Save and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add flights
+          if git diff --cached --quiet; then echo "Nothing new"; exit 0; fi
+          git -c user.name="BOE flight history" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Flight history: $(date -u +%F)"
+          git push
+          gh workflow run pages.yml --ref main

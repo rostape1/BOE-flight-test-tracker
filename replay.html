@@ -68,8 +68,13 @@ const map=L.map('map',{zoomControl:true}).setView([47.53,-122.30],8);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,className:'tiles',
   attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · track data <a href="https://www.adsb.lol/">adsb.lol</a> (ODbL)'}).addTo(map);
 
-const PLANE='<svg width="38" height="38" viewBox="0 0 24 24"><path fill="#0039a6" stroke="#fff" stroke-width=".8" stroke-linejoin="round" d="M12 2.5c.7 0 1.1.7 1.1 1.8v5.1l7.4 4.3v1.8l-7.4-2.2v4.6l2.1 1.5v1.2L12 19.8l-3.2.8v-1.2l2.1-1.5v-4.6l-7.4 2.2V13.7l7.4-4.3V4.3c0-1.1.4-1.8 1.1-1.8z"/></svg>';
-let plane=null,full=null,flown=null,pts=[],legs=[],info={},t=0,playing=false,lastFrame=0,flownIdx=-1;
+// Simple top view of a 777: long body, swept wings (tips bent like the 777X folding tips), two big engines, swept tail.
+const PLANE='<svg width="46" height="46" viewBox="0 0 64 64"><g fill="#0039a6" stroke="#fff" stroke-width="1" stroke-linejoin="round">'
+  +'<path d="M29.6 25 3.5 40.5 2.5 43 29.6 35.5ZM34.4 25 60.5 40.5 61.5 43 34.4 35.5Z"/>'
+  +'<path d="M30.2 52.5 21 58.5 21 60.3 30.4 58ZM33.8 52.5 43 58.5 43 60.3 33.6 58Z"/>'
+  +'<ellipse cx="22.5" cy="30.5" rx="2.4" ry="4.6"/><ellipse cx="41.5" cy="30.5" rx="2.4" ry="4.6"/>'
+  +'<path d="M32 1.5c1.9 0 2.7 3 2.7 7.5v44.5l-1.1 9h-3.2l-1.1-9V9c0-4.5.8-7.5 2.7-7.5z"/></g></svg>';
+const FL={};let plane=null,full=null,flown=null,pts=[],legs=[],info={},t=0,playing=false,lastFrame=0,flownIdx=-1;
 
 // ---- loading ------------------------------------------------------------------------------
 async function bytesToJson(buf){
@@ -122,7 +127,7 @@ function useLeg(i){
   const ll=pts.map(p=>[p.lat,p.lon]);
   full=L.polyline(ll,{color:'#8aa0c0',weight:2,opacity:.7,dashArray:'3 6'}).addTo(map);
   flown=L.polyline([],{color:'#0039a6',weight:3}).addTo(map);
-  plane=L.marker(ll[0],{icon:L.divIcon({className:'plane',html:PLANE,iconSize:[38,38],iconAnchor:[19,19]}),interactive:false}).addTo(map);
+  plane=L.marker(ll[0],{icon:L.divIcon({className:'plane',html:PLANE,iconSize:[46,46],iconAnchor:[23,23]}),interactive:false}).addTo(map);
   map.fitBounds(full.getBounds(),{padding:[30,30]});
   const s=$('seek');s.min=pts[0].t;s.max=pts.at(-1).t;s.disabled=false;$('play').disabled=false;
   // start at takeoff if the file begins with time on the ground
@@ -166,13 +171,14 @@ document.addEventListener('keydown',e=>{if(e.code==='Space'&&pts.length&&e.targe
 
 // ---- readout ------------------------------------------------------------------------------
 const TZ='America/Los_Angeles';
+const AIR={B778:'777-8',B779:'777-9',B37M:'737 MAX 7',B38M:'737 MAX 8',B39M:'737 MAX 9',B3XM:'737 MAX 10',B788:'787-8',B789:'787-9',B78X:'787-10',B748:'747-8'};
 function clock(ts){return new Date(ts*1000).toLocaleTimeString('en-US',{timeZone:TZ,hour:'numeric',minute:'2-digit'})}
 function dur(s){s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?h+' h ':'')+m+' min'}
 const n=v=>v==null?'—':Math.round(v).toLocaleString('en-US');
 function msg(m){$('read').innerHTML=`<span id="msg">${m}</span>`}
 function readout(s){
   const date=new Date(t*1000).toLocaleDateString('en-US',{timeZone:TZ,month:'short',day:'numeric'});
-  const head=[info.label||[pts.find(p=>p.cs)?.cs,info.reg].filter(Boolean).join(' · ')].filter(Boolean);
+  const head=[info.label||[pts.find(p=>p.cs)?.cs,info.reg,AIR[info.type]||info.type].filter(Boolean).join(' · ')].filter(Boolean);
   const items=[['',`${date} ${new Date(t*1000).toLocaleTimeString('en-US',{timeZone:TZ,hour:'numeric',minute:'2-digit',second:'2-digit'})}`],
     ['FLOWN',dur(t-pts[0].t)],['ALT',s.gnd?'Ground':n(s.alt)+' ft'],['SPD',n(s.gs)+' kt'],
     ['V/S',s.vr==null?'—':(s.vr>0?'+':'')+n(s.vr)+' ft/min'],['HDG',s.trk==null?'—':String(Math.round(s.trk)%360).padStart(3,'0')+'°']];
@@ -212,8 +218,18 @@ addEventListener('resize',()=>pts.length&&drawProfile());
 (async()=>{
   const want=new URLSearchParams(location.search).get('f');
   try{
-    const list=await (await fetch('flights/index.json',{cache:'no-cache'})).json();
-    list.forEach(f=>$('flight').add(new Option(f.label,f.file)));
+    let idx=await (await fetch('flights/index.json',{cache:'no-cache'})).json();
+    const list=Array.isArray(idx)?idx:idx.flights||[];
+    const groups={};
+    list.forEach(f=>{
+      if(!f.start){$('flight').add(new Option(f.label,f.file));return}
+      const d=new Date(f.start*1000),opt=k=>d.toLocaleString('en-US',{timeZone:TZ,...k});
+      const month=opt({month:'long',year:'numeric'});
+      const g=groups[month]||(groups[month]=$('flight').appendChild(Object.assign(document.createElement('optgroup'),{label:month})));
+      const lbl=`${opt({weekday:'short',month:'short',day:'numeric'})} · ${f.cs} · ${clock(f.start)}–${clock(f.end)} · ${dur(f.end-f.start)}`;
+      g.appendChild(new Option(lbl,f.file));
+      FL[f.file]=f;
+    });
   }catch(e){}
   $('flight').onchange=e=>{if(!e.target.value)return;history.replaceState(null,'','?f='+encodeURIComponent(e.target.value));loadUrl('flights/'+e.target.value)};
   const sel=$('flight');
