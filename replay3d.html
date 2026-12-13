@@ -360,13 +360,30 @@ $('leg').onchange=e=>useLeg(+e.target.value);
 // estimated bank (degrees, + = right) at each point, from the turn rate over about 10 s and the speed:
 // tan(bank) = speed x turn rate / g. Real roll is rarely broadcast; when it is, it is used instead.
 function estBank(pts){
-  const W=5;let lo=0,hi=0;
-  pts.forEach((p,i)=>{
-    p.eb=null;if(p.gnd||!p.gs)return;
-    while(pts[lo].t<p.t-W)lo++;while(hi<pts.length-1&&pts[hi+1].t<=p.t+W)hi++;
-    const span=pts[hi].t-pts[lo].t;if(hi-lo<1||span<6)return;
-    let dh=0;for(let k=lo;k<hi;k++){const a=pts[k].trk,b=pts[k+1].trk;if(a!=null&&b!=null)dh+=((b-a+540)%360)-180}
-    const v=p.gs*0.5144;p.eb=Math.max(-85,Math.min(85,Math.atan(v*dh*DEG/span/9.81)/DEG));
+  // Turn rate comes from the direction the plane actually moved between positions, not the broadcast
+  // heading: around coverage gaps the broadcast heading goes stale and then jumps 50-70 degrees in a
+  // second, which would read as an impossible snap turn. Each leg between two positions gives a course
+  // at the leg's middle time; turn rate is the course change across the legs within about +-8 s.
+  const legs=[];
+  for(let i=0;i+1<pts.length;i++){const a=pts[i],b=pts[i+1],dt=b.t-a.t;
+    if(a.gnd||b.gnd||dt<.5||dt>120)continue;
+    const dx=(b.lon-a.lon)*Math.cos(a.lat*DEG),dy=b.lat-a.lat;if(Math.hypot(dx,dy)<2e-4)continue;
+    legs.push({t:(a.t+b.t)/2,c:Math.atan2(dx,dy)/DEG})}
+  const W=8;let lo=0,hi=0;
+  pts.forEach(p=>{
+    p.eb=p.eg=null;if(p.gnd||!p.gs||!legs.length)return;
+    while(lo<legs.length-1&&legs[lo].t<p.t-W)lo++;
+    while(hi<legs.length-1&&legs[hi+1].t<=p.t+W)hi++;
+    const span=legs[hi].t-legs[lo].t;if(hi-lo<1||span<6)return;
+    let dh=0;for(let k=lo;k<hi;k++)dh+=((legs[k+1].c-legs[k].c+540)%360)-180;
+    const v=Math.max(30,p.gs*0.5144),w=dh*DEG/span;
+    p.eb=Math.max(-85,Math.min(85,Math.atan(v*w/9.81)/DEG));
+    // estimated G (load factor), not a measurement: the turning part from turn rate and speed plus the
+    // pull-up part from how fast the climb angle changes: n = sqrt((cos g + V*dg/dt / 9.81)^2 + (V*w*cos g / 9.81)^2)
+    const gam=q=>Math.atan(((q.vr||0)*FT/60)/Math.max(30,(q.gs||0)*0.5144));
+    const i=pts.indexOf(p);let A=i,B=i;while(A>0&&p.t-pts[A].t<W&&!pts[A-1].gnd)A--;while(B<pts.length-1&&pts[B].t-p.t<W&&!pts[B+1].gnd)B++;
+    const g0=gam(p),gd=pts[B].t>pts[A].t?(gam(pts[B])-gam(pts[A]))/(pts[B].t-pts[A].t):0;
+    p.eg=Math.min(4,Math.hypot(Math.cos(g0)+v*gd/9.81,v*w*Math.cos(g0)/9.81));
   });
 }
 
@@ -411,7 +428,7 @@ function stateAt(tt){
     if(!ok||[A,B,C,D].some(x=>typeof x!=='number'))return lerp(B,C,f);
     const f2=f*f,f3=f2*f;return .5*(2*B+(C-A)*f+(2*A-5*B+4*C-D)*f2+(3*B-A-3*C+D)*f3)};
   return {i,lat:cr('lat'),lon:cr('lon'),alt:cr('alt'),gnd:f<.5?a.gnd:b.gnd,gs:lerp(a.gs,b.gs,f),
-    trk:angLerp(a.trk,b.trk,f),vr:f<.5?a.vr:b.vr,ias:f<.5?a.ias:b.ias,roll:f<.5?a.roll:b.roll,eb:lerp(a.eb,b.eb,f)};
+    trk:angLerp(a.trk,b.trk,f),vr:f<.5?a.vr:b.vr,ias:f<.5?a.ias:b.ias,roll:f<.5?a.roll:b.roll,eb:lerp(a.eb,b.eb,f),eg:lerp(a.eg,b.eg,f)};
 }
 let lastI=-1,sm=null,easeDt=0;
 function setT(tt){
@@ -482,6 +499,7 @@ function readout(s){
     ['V/S',s.vr==null?'—':(s.vr>0?'+':'')+n(s.vr)+' ft/min'],['HDG',s.trk==null?'—':String(Math.round(s.trk)%360).padStart(3,'0')+'°']];
   if(s.ias!=null)items.push(['IAS',n(s.ias)+' kt']);
   const bk=s.gnd?null:s.roll??s.eb;
+  if(s.eg!=null&&!s.gnd)items.push(['G',s.eg.toFixed(1)+' <span class="k">est.</span>']);
   if(bk!=null)items.push(['BANK',Math.abs(bk).toFixed(0)+'°'+(Math.round(bk)<0?' L':Math.round(bk)>0?' R':'')+(s.roll==null?' <span class="k">est.</span>':'')]);
   $('read').innerHTML=(head.length?`<span><b>${head[0]}</b></span>`:'')+items.map(([k,v],i)=>`<span${i?'':' id="clock"'}>${k?`<span class="k">${k}</span>`:''}${v}</span>`).join('');
 }
@@ -548,7 +566,7 @@ function atcInfo(){
 const cv=$('prof'),cx=cv.getContext('2d');let base=null,maxAlt=1;
 // ---- test manoeuvre finder: marks steep turns, steep climbs/descents, low passes and full circles ----
 const KIND={takeoff:['Takeoff','#2e7d32'],landing:['Landing','#2e7d32'],turn:['Steep turn','#c62828'],
-  descent:['Steep descent','#6a1b9a'],climb:['Steep climb','#1565c0'],low:['Low pass','#ef6c00'],circle:['Full circle','#00838f']};
+  descent:['Steep descent','#6a1b9a'],climb:['Steep climb','#1565c0'],low:['Low pass','#ef6c00'],circle:['Full circle','#00838f'],topg:['Top G','#ad1457']};
 let EVENTS=[];
 function findEvents(){
   const ev=[],air=pts.filter(p=>!p.gnd);if(!air.length)return EVENTS=[];
@@ -575,6 +593,9 @@ function findEvents(){
   for(let i=1;i<air.length;i++){turned+=((air[i].trk-air[i-1].trk+540)%360)-180;
     while(air[i].t-air[j].t>240){turned-=((air[j+1].trk-air[j].trk+540)%360)-180;j++}
     if(Math.abs(turned)>=330){ev.push({t:air[i].t,k:'circle',v:Math.abs(turned),txt:turned<0?'left':'right'});turned=0;j=i}}
+  // the single highest estimated G of the flight, if it is a real pull (1.3 G or more)
+  {const top=pts.reduce((m,q)=>q.eg!=null&&q.eg>(m?.eg??0)?q:m,null);
+   if(top&&top.eg>=1.3)ev.push({t:top.t,k:'topg',v:top.eg,txt:top.eg.toFixed(1)+' G'})}
   // tidy: same kind within 2 min keeps the strongest; at most 6 of each kind (the strongest)
   ev.sort((a,b)=>a.t-b.t);const out=[];
   for(const e of ev){const o=out.find(x=>x.k===e.k&&Math.abs(x.t-e.t)<120);if(!o)out.push(e);else if(e.v>o.v)Object.assign(o,e)}

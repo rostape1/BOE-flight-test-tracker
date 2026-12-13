@@ -74,38 +74,54 @@ G_BANDS = [(0.0, 1.08, (0.16, 0.65, 0.30)), (1.08, 1.15, (0.55, 0.75, 0.15)), (1
            (1.25, 1.4, (0.95, 0.45, 0.08)), (1.4, 99, (0.85, 0.10, 0.10))]
 
 
+def turn_rates(pts, W=8):
+    """Turn rate (rad/s, + = right) at each point, or None, from the direction the plane actually moved
+    between positions. The broadcast heading is not used: around coverage gaps it goes stale and then
+    jumps 50-70 degrees in a second, which reads as an impossible snap turn. Same method as replay3d.html."""
+    legs = []
+    for a, b in zip(pts, pts[1:]):
+        dt = b["t"] - a["t"]
+        if a["gnd"] or b["gnd"] or dt < 0.5 or dt > 120: continue
+        dx, dy = (b["lon"] - a["lon"]) * math.cos(a["lat"] * DEG), b["lat"] - a["lat"]
+        if math.hypot(dx, dy) < 2e-4: continue
+        legs.append(((a["t"] + b["t"]) / 2, math.degrees(math.atan2(dx, dy))))
+    out, lo, hi = [], 0, 0
+    for p in pts:
+        if p["gnd"] or not legs:
+            out.append(None); continue
+        while lo < len(legs) - 1 and legs[lo][0] < p["t"] - W: lo += 1
+        while hi < len(legs) - 1 and legs[hi + 1][0] <= p["t"] + W: hi += 1
+        span = legs[hi][0] - legs[lo][0]
+        if hi - lo < 1 or span < 6:
+            out.append(None); continue
+        dh = sum(((legs[k + 1][1] - legs[k][1] + 540) % 360) - 180 for k in range(lo, hi))
+        out.append(dh * DEG / span)
+    return out
+
+
 def g_load(pts):
     """Estimated load factor (not a measurement): the turning part from turn rate and speed, plus the
-    pull-up part from how fast the climb angle changes (e.g. pulling out of a dive), over about 20 s.
+    pull-up part from how fast the climb angle changes, over about 16 s.
     n = sqrt((cos(gamma) + V*dgamma/dt / g)^2 + (V*dpsi/dt*cos(gamma) / g)^2)"""
-    out = []
+    out, ws = [], turn_rates(pts)
+    gam = lambda q: math.atan((q["vr"] * 0.3048 / 60) / max(30, q["gs"] * 0.5144))
     for i, p in enumerate(pts):
-        a, b = max(0, i - 1), min(len(pts) - 1, i + 1)
-        while a > 0 and p["t"] - pts[a]["t"] < 10: a -= 1
-        while b < len(pts) - 1 and pts[b]["t"] - p["t"] < 10: b += 1
+        a, b = i, i
+        while a > 0 and p["t"] - pts[a]["t"] < 8 and not pts[a - 1]["gnd"]: a -= 1
+        while b < len(pts) - 1 and pts[b]["t"] - p["t"] < 8 and not pts[b + 1]["gnd"]: b += 1
         dt = pts[b]["t"] - pts[a]["t"]
-        if p["gnd"] or dt <= 0 or dt > 40:
+        if p["gnd"] or ws[i] is None or dt <= 0:
             out.append(1.0); continue
-        w = abs(((pts[b]["trk"] - pts[a]["trk"] + 540) % 360) - 180) * DEG / dt
         v = max(30, p["gs"] * 0.5144)
-        gam = lambda q: math.atan((q["vr"] * 0.3048 / 60) / max(30, q["gs"] * 0.5144))
         gdot = (gam(pts[b]) - gam(pts[a])) / dt
-        out.append(min(3.0, math.hypot(math.cos(gam(p)) + v * gdot / 9.81, v * w * math.cos(gam(p)) / 9.81)))
+        out.append(min(3.0, math.hypot(math.cos(gam(p)) + v * gdot / 9.81, v * ws[i] * math.cos(gam(p)) / 9.81)))
     return out
 
 
 def bank_est(pts):
-    """Estimated bank in degrees (+ = right) from the turn rate over about 10 s: tan(bank) = V*turn rate/g."""
-    out, lo, hi = [], 0, 0
-    for p in pts:
-        while pts[lo]["t"] < p["t"] - 5: lo += 1
-        while hi < len(pts) - 1 and pts[hi + 1]["t"] <= p["t"] + 5: hi += 1
-        span = pts[hi]["t"] - pts[lo]["t"]
-        if p["gnd"] or hi - lo < 1 or span < 6:
-            out.append(0.0); continue
-        dh = sum(((pts[k + 1]["trk"] - pts[k]["trk"] + 540) % 360) - 180 for k in range(lo, hi))
-        out.append(max(-85, min(85, math.degrees(math.atan(p["gs"] * 0.5144 * dh * DEG / span / 9.81)))))
-    return out
+    """Estimated bank in degrees (+ = right) from the turn rate: tan(bank) = V*turn rate/g."""
+    return [0.0 if w is None else max(-85, min(85, math.degrees(math.atan(max(30, p["gs"] * 0.5144) * w / 9.81))))
+            for p, w in zip(pts, turn_rates(pts))]
 
 
 def highlight_clock(pts):

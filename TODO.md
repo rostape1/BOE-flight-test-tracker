@@ -1,7 +1,7 @@
 # Ideas / to do
 
 ## Low priority
-- **Estimated G in the replay.** The AR dioramas already colour the trail by estimated G; the 2D/3D replays don't show it yet.
+- ~~Estimated G in the replay~~ done (G readout + Top G marker; turns now estimated from positions).
 - **ATC audio in the 3D replay, kept private.** The user downloads the LiveATC KBFI Ground/Tower archive
   file themselves (the replay pages already say which half-hour file and minute). An "Add ATC audio"
   button on replay3d.html loads it from the device (never uploaded or published) and plays it in sync
