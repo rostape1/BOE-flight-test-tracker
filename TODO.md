@@ -9,3 +9,10 @@
   button on replay3d.html loads it from the device (never uploaded or published) and plays it in sync
   at 1x around takeoff/landing, using the file's half-hour slot as its start time. Do not download or
   publish LiveATC recordings automatically: their terms allow personal listening only.
+
+## Parked (later)
+- **Live 3D view** of a plane flying now. Live data is thin: one position a minute from the Google
+  script, trail is position only (no heights). Option: have google/Code.gs store altitude in each
+  trail point so the live path climbs/descends. adsb.lol / adsb.fi don't allow direct browser calls (no CORS).
+- **Test manoeuvre finder**: auto-mark low passes, steep turns, steep descents, racetrack patterns.
+- **Cockpit view**: camera at the nose looking forward (no cockpit interior needed).
