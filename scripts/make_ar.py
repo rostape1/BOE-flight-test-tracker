@@ -63,6 +63,26 @@ def map_texture(x0, y0, x1, y1, out_path):
     return img, z
 
 
+G_BANDS = [(0.0, 1.08, (0.16, 0.65, 0.30)), (1.08, 1.15, (0.55, 0.75, 0.15)), (1.15, 1.25, (0.95, 0.78, 0.10)),
+           (1.25, 1.4, (0.95, 0.45, 0.08)), (1.4, 99, (0.85, 0.10, 0.10))]
+
+
+def g_load(pts):
+    """Estimated load factor from turn rate and speed (level-turn formula; not a measurement)."""
+    out = []
+    for i, p in enumerate(pts):
+        a, b = max(0, i - 1), min(len(pts) - 1, i + 1)
+        while a > 0 and p["t"] - pts[a]["t"] < 10: a -= 1
+        while b < len(pts) - 1 and pts[b]["t"] - p["t"] < 10: b += 1
+        dt = pts[b]["t"] - pts[a]["t"]
+        if p["gnd"] or dt <= 0 or dt > 40:
+            out.append(1.0); continue
+        w = abs(((pts[b]["trk"] - pts[a]["trk"] + 540) % 360) - 180) * DEG / dt
+        v = p["gs"] * 0.5144
+        out.append(min(2.5, math.sqrt(1 + (v * w / 9.81) ** 2)))
+    return out
+
+
 def highlight_clock(pts):
     """Maps animation seconds to flight time: slow motion through takeoff, landing and the three most
     interesting stretches (sharpest turns, low passes), fast-forward through the rest. Never skips."""
@@ -175,6 +195,14 @@ def main(flight, plane_json, out):
     sx, sy = img.size[0] / (x1 - x0), img.size[1] / (y1 - y0)
     dr.line([((x - x0) * sx, (y - y0) * sy) for x, y in zip(xs, ys)], fill=(14, 31, 61), width=max(2, img.size[0] // 700))
     dr.text((8, img.size[1] - 16), "Map (c) OpenStreetMap contributors. Track data adsb.lol (ODbL).", fill=(60, 70, 90))
+    # key for the trail colours
+    kx, ky = 10, 10
+    dr.rectangle((kx - 4, ky - 4, kx + 300, ky + 30), fill=(255, 255, 255))
+    dr.text((kx, ky), "Trail colour: estimated G in turns", fill=(14, 31, 61))
+    for j, (lo, hi, rgb) in enumerate(G_BANDS):
+        c = tuple(int(v * 255) for v in rgb)
+        dr.rectangle((kx + j * 58, ky + 14, kx + j * 58 + 14, ky + 24), fill=c)
+        dr.text((kx + j * 58 + 17, ky + 14), ("%.2g+" % lo) if hi > 9 else ("%.2g" % max(lo, 1.0)), fill=(14, 31, 61))
     tex = os.path.join(work, "map.jpg")
     img.save(tex, quality=88)
 
@@ -213,16 +241,23 @@ def main(flight, plane_json, out):
             a = 2 * (i - 1)
             ci += [a, a + 1, a + 2, a + 1, a + 3, a + 2]
     mesh(stage, "/Root/Curtain", cv, None, ci, material(stage, "/Root/Looks/Curtain", color=(0.0, 0.22, 0.65), opacity=0.22))
-    # a thin top edge so the path itself stands out
-    ev, ei = [], []
-    for i, p in enumerate(tp):
-        x, z = P(*merc(p["lat"], p["lon"]))
-        y = 0.001 + p["alt"] * vz
-        ev += [(x, y - 0.0012, z), (x, y + 0.0012, z)]
-        if i:
-            a = 2 * (i - 1)
+    # the flight path itself, coloured by estimated G (one mesh per colour band)
+    gs_ = g_load(tp)
+    print("estimated G: max %.2f" % max(gs_))
+    for band, (lo, hi, rgb) in enumerate(G_BANDS):
+        ev, ei = [], []
+        for i in range(1, len(tp)):
+            g = max(gs_[i - 1], gs_[i])
+            if not (lo <= g < hi):
+                continue
+            for p in (tp[i - 1], tp[i]):
+                x, z = P(*merc(p["lat"], p["lon"]))
+                y = 0.001 + p["alt"] * vz
+                ev += [(x, y - 0.0018, z), (x, y + 0.0018, z)]
+            a = len(ev) - 4
             ei += [a, a + 1, a + 2, a + 1, a + 3, a + 2]
-    mesh(stage, "/Root/Path", ev, None, ei, material(stage, "/Root/Looks/Path", color=(0.0, 0.22, 0.65)))
+        if ei:
+            mesh(stage, "/Root/Path%d" % band, ev, None, ei, material(stage, "/Root/Looks/G%d" % band, color=rgb, rough=0.5))
 
     # the plane: keyframed position and attitude
     plane = UsdGeom.Xform.Define(stage, "/Root/Plane")
