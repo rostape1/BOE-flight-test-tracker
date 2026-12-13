@@ -9,17 +9,24 @@ whole flight in about a minute. Altitude is exaggerated so climbs and descents a
 Needs: pip install usd-core pillow
 """
 import gzip, io, json, math, os, sys, urllib.request
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade, UsdUtils, Vt
 
 BASE_M = 0.8          # size of the longer side of the map base, metres
 TOP_M = 0.12          # height of the highest point of the flight above the base, metres
-PLANE_M = 0.06        # length of the model plane, metres
+PLANE_M = 0.045       # length of the model plane, metres
+HOLD_S = 1.0          # pause at the start of each highlight, seconds
 SECONDS = 120         # length of the animation
 HIGHLIGHT_SHARE = 0.75  # share of it spent on takeoff, landing and the best turns (slow motion)
 FPS = 30
-TILE_PX = 2048        # map texture size (longer side)
+TILE_PX = 4096        # max map texture size (longer side)
 DEG = math.pi / 180
+
+
+def dt_local(ts):
+    import datetime as _dt
+    from zoneinfo import ZoneInfo
+    return _dt.datetime.fromtimestamp(ts, ZoneInfo("America/Los_Angeles")).strftime("%-I:%M %p")
 
 
 def merc(lat, lon):
@@ -45,7 +52,7 @@ def load(path):
 def map_texture(x0, y0, x1, y1, out_path):
     """Stitches OpenStreetMap tiles covering the mercator box into one image."""
     span = max(x1 - x0, y1 - y0)
-    z = max(1, min(12, int(math.log2(TILE_PX / (span * 256)))))
+    z = max(1, min(12, int(math.floor(math.log2(TILE_PX / (span * 256))))))
     n = 2 ** z
     tx0, ty0, tx1, ty1 = int(x0 * n), int(y0 * n), int(x1 * n), int(y1 * n)
     img = Image.new("RGB", ((tx1 - tx0 + 1) * 256, (ty1 - ty0 + 1) * 256), "white")
@@ -90,8 +97,8 @@ def highlight_clock(pts):
     air = [p for p in pts if not p["gnd"]]
     wins = []
     if air:
-        wins.append((air[0]["t"] - 60, air[0]["t"] + 360))      # takeoff
-        wins.append((air[-1]["t"] - 360, air[-1]["t"] + 60))    # landing
+        wins.append((air[0]["t"] - 60, air[0]["t"] + 360, "Takeoff"))
+        wins.append((air[-1]["t"] - 360, air[-1]["t"] + 60, "Landing"))
     # interest: how fast the heading changes over 2 minutes, plus being low away from the airports
     score = []
     for i, p in enumerate(pts):
@@ -100,32 +107,34 @@ def highlight_clock(pts):
             j += 1
         turn = abs(((pts[j]["trk"] - p["trk"] + 540) % 360) - 180) if j > i else 0
         low = 60 if (not p["gnd"] and p["alt"] < 3000) else 0
-        score.append((turn + low, p["t"]))
-    for sc, t in sorted(score, reverse=True):
+        score.append((turn + low, p["t"], "Low pass" if low and turn < 60 else "Turn"))
+    for sc, t, kind in sorted(score, reverse=True):
         if len(wins) >= 5 or sc < 30:
             break
-        w = (t - 60, t + 180)
-        if all(w[1] < a or w[0] > b for a, b in wins):
+        w = (t - 60, t + 180, kind)
+        if all(w[1] < a or w[0] > b for a, b, _ in wins):
             wins.append(w)
-    wins = sorted((max(t0, a), min(t1, b)) for a, b in wins)
+    wins = sorted((max(t0, a), min(t1, b), k) for a, b, k in wins)
     merged = []
-    for a, b in wins:
+    for a, b, k in wins:
         if merged and a <= merged[-1][1]:
-            merged[-1] = (merged[-1][0], max(merged[-1][1], b))
+            merged[-1] = (merged[-1][0], max(merged[-1][1], b), merged[-1][2])
         else:
-            merged.append((a, b))
-    inside = sum(b - a for a, b in merged)
+            merged.append((a, b, k))
+    inside = sum(b - a for a, b, _ in merged)
     outside = (t1 - t0) - inside
+    play = SECONDS - HOLD_S * len(merged)
     share = HIGHLIGHT_SHARE if outside > 0 else 1.0
-    slow = inside / (SECONDS * share) if inside else 1     # flight seconds per animation second
-    fast = outside / (SECONDS * (1 - share)) if outside else 1
-    print("highlights: %s" % ", ".join("%d min" % round((b - a) / 60) for a, b in merged))
-    # piecewise-linear clock
+    slow = inside / (play * share) if inside else 1        # flight seconds per animation second
+    fast = outside / (play * (1 - share)) if outside else 1
+    print("highlights: %s" % ", ".join("%s %d min" % (k, round((b - a) / 60)) for a, b, k in merged))
+    # piecewise-linear clock, with a short pause as each highlight starts
     knots, ft, at = [(0.0, t0)], t0, 0.0
-    for a, b in merged + [(t1, t1)]:
+    for a, b, _ in merged + [(t1, t1, None)]:
         if a > ft:
             at += (a - ft) / fast; knots.append((at, a))
         if b > a:
+            at += HOLD_S; knots.append((at, a))
             at += (b - a) / slow; knots.append((at, b))
         ft = max(ft, b)
     def clock(sec):
@@ -134,6 +143,7 @@ def highlight_clock(pts):
             if sec <= a1:
                 return f0 + (f1 - f0) * ((sec - a0) / (a1 - a0) if a1 > a0 else 0)
         return knots[-1][1]
+    clock.highlights = merged
     return clock
 
 
@@ -192,17 +202,39 @@ def main(flight, plane_json, out):
     P = lambda x, y: ((x - cx) * scale, (y - cy) * scale)  # -> (x east, z south)
     # draw the ground track and the credits on the map
     dr = ImageDraw.Draw(img)
+    fs = max(12, img.size[0] // 90)                         # text size that reads at arm's length
+    font = ImageFont.load_default(size=fs)
     sx, sy = img.size[0] / (x1 - x0), img.size[1] / (y1 - y0)
     dr.line([((x - x0) * sx, (y - y0) * sy) for x, y in zip(xs, ys)], fill=(14, 31, 61), width=max(2, img.size[0] // 700))
-    dr.text((8, img.size[1] - 16), "Map (c) OpenStreetMap contributors. Track data adsb.lol (ODbL).", fill=(60, 70, 90))
+    dr.text((8, img.size[1] - 16), "Map (c) OpenStreetMap contributors. Track data adsb.lol (ODbL).", fill=(60, 70, 90), font=font)
     # key for the trail colours
-    kx, ky = 10, 10
-    dr.rectangle((kx - 4, ky - 4, kx + 300, ky + 30), fill=(255, 255, 255))
-    dr.text((kx, ky), "Trail colour: estimated G in turns", fill=(14, 31, 61))
+    col = int(fs * 4.2)
+    # put the keys in the corner the flight path crosses least
+    bw, bh = col * 5 + fs * 2, fs * 12
+    track_px = [((x - x0) * sx, (y - y0) * sy) for x, y in zip(xs, ys)]
+    corners = [(fs, fs), (img.size[0] - bw, fs), (fs, img.size[1] - bh), (img.size[0] - bw, img.size[1] - bh - fs * 2)]
+    kx, ky = min(corners, key=lambda c: sum(c[0] - fs <= u <= c[0] + bw and c[1] - fs <= v <= c[1] + bh for u, v in track_px))
+    dr.rectangle((kx - fs // 2, ky - fs // 2, kx + col * 5 + fs, ky + fs * 3), fill=(255, 255, 255))
+    dr.text((kx, ky), "Trail colour: estimated G in turns", fill=(14, 31, 61), font=font)
     for j, (lo, hi, rgb) in enumerate(G_BANDS):
         c = tuple(int(v * 255) for v in rgb)
-        dr.rectangle((kx + j * 58, ky + 14, kx + j * 58 + 14, ky + 24), fill=c)
-        dr.text((kx + j * 58 + 17, ky + 14), ("%.2g+" % lo) if hi > 9 else ("%.2g" % max(lo, 1.0)), fill=(14, 31, 61))
+        dr.rectangle((kx + j * col, ky + int(fs * 1.4), kx + j * col + fs, ky + int(fs * 2.4)), fill=c)
+        dr.text((kx + j * col + int(fs * 1.3), ky + int(fs * 1.3)), ("%.2g+" % lo) if hi > 9 else ("%.3g" % max(lo, 1.0)), fill=(14, 31, 61), font=font)
+    flight_time = highlight_clock(pts)
+    hl = flight_time.highlights
+    times_ = [p["t"] for p in pts]
+    import bisect
+    r = int(fs * 0.9)
+    for n, (a, b, k) in enumerate(hl, 1):
+        p = pts[min(len(pts) - 1, bisect.bisect_left(times_, (a + b) / 2))]
+        x, y = merc(p["lat"], p["lon"])
+        cx_, cy_ = (x - x0) * sx, (y - y0) * sy
+        dr.ellipse((cx_ - r, cy_ - r, cx_ + r, cy_ + r), fill=(196, 80, 27), outline=(255, 255, 255), width=2)
+        dr.text((cx_, cy_), str(n), fill=(255, 255, 255), font=font, anchor="mm")
+    ky2 = ky + fs * 4
+    dr.rectangle((kx - fs // 2, ky2 - fs // 2, kx + col * 5 + fs, ky2 + int(fs * 1.3) * len(hl) + fs // 2), fill=(255, 255, 255))
+    for n, (a, b, k) in enumerate(hl, 1):
+        dr.text((kx, ky2 + int(fs * 1.3) * (n - 1)), "%d  %s, %s (slow motion)" % (n, k, dt_local(a)), fill=(14, 31, 61), font=font)
     tex = os.path.join(work, "map.jpg")
     img.save(tex, quality=88)
 
@@ -278,7 +310,6 @@ def main(flight, plane_json, out):
                 "alt": a["alt"] + (b["alt"] - a["alt"]) * f, "trk": (a["trk"] + dtr * f) % 360,
                 "gs": a["gs"] + (b["gs"] - a["gs"]) * f, "vr": a["vr"] if f < .5 else b["vr"], "gnd": a["gnd"] and b["gnd"]}
 
-    flight_time = highlight_clock(pts)
     prev_yaw = None
     for k in range(0, SECONDS * FPS + 1, 2):
         tt = flight_time(k / FPS)
