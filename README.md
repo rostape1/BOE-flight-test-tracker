@@ -27,3 +27,8 @@ for email / ntfy / Telegram settings. Run with `python3 monitor.py`.
 (github.com/adsblol/globe_history_YYYY, published the day after), keeps only flights flown as
 BOE001–BOE004, and saves each as a small gzip file in `flights/` (about 35 KB for a 5-hour flight).
 Nothing else from the archive is stored. To redo a day, run the workflow by hand with that date.
+
+## Sounds
+
+`sounds/bank-angle.mp3` (the 3D replay's "Bank angle, bank angle" alert) was made by the site owner
+with text-to-speech. Other spoken alerts use the browser's built-in voice.

@@ -351,9 +351,12 @@ function readout(s){
 let voiceOn=false,bankNext=40,APP=null;
 const CALLS=[[2500,'Twenty five hundred'],[1000,'One thousand'],[500,'Five hundred'],[100,'One hundred'],[50,'Fifty'],[40,'Forty'],[30,'Thirty'],[20,'Twenty'],[10,'Ten']];
 let alertTimer=0;
+// recorded alert sounds (made with text-to-speech by the site owner); other alerts use the browser's voice
+const CLIPS={'Bank angle, bank angle':'sounds/bank-angle.mp3'},player=new Audio();
 function say(txt){
   if(!voiceOn)return;
   const a=$('alert');a.textContent=txt.toUpperCase();a.hidden=false;clearTimeout(alertTimer);alertTimer=setTimeout(()=>a.hidden=true,2500);
+  if(CLIPS[txt]){window.speechSynthesis?.cancel();player.src=CLIPS[txt];player.currentTime=0;player.play().catch(()=>{});return}
   if(!window.speechSynthesis)return;
   const u=new SpeechSynthesisUtterance(txt);u.rate=1.1;u.pitch=.85;u.lang='en-US';
   const v=speechSynthesis.getVoices().find(v=>v.lang==='en-US');if(v)u.voice=v;
@@ -364,7 +367,9 @@ function say(txt){
   else{speechSynthesis.speak(u);speechSynthesis.resume()}
 }
 $('voice').onclick=()=>{voiceOn=!voiceOn;const b=$('voice');b.setAttribute('aria-pressed',voiceOn);
-  b.textContent=(voiceOn?'🔊':'🔇')+' Alerts';if(voiceOn)say('Alerts on');else window.speechSynthesis?.cancel()};
+  b.textContent=(voiceOn?'🔊':'🔇')+' Alerts';if(voiceOn){player.src=CLIPS['Bank angle, bank angle'];player.muted=true;   // unlock audio on this tap (iPhone)
+    player.play().then(()=>{player.pause();player.muted=false}).catch(()=>{player.muted=false});say('Alerts on')}
+  else{window.speechSynthesis?.cancel();player.pause()}};
 function approach(){
   APP=null;const iL=pts.findLastIndex(p=>!p.gnd);
   if(iL<1||iL>=pts.length-1)return;                     // no landing in this leg
