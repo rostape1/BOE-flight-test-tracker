@@ -75,7 +75,9 @@ G_BANDS = [(0.0, 1.08, (0.16, 0.65, 0.30)), (1.08, 1.15, (0.55, 0.75, 0.15)), (1
 
 
 def g_load(pts):
-    """Estimated load factor from turn rate and speed (level-turn formula; not a measurement)."""
+    """Estimated load factor (not a measurement): the turning part from turn rate and speed, plus the
+    pull-up part from how fast the climb angle changes (e.g. pulling out of a dive), over about 20 s.
+    n = sqrt((cos(gamma) + V*dgamma/dt / g)^2 + (V*dpsi/dt*cos(gamma) / g)^2)"""
     out = []
     for i, p in enumerate(pts):
         a, b = max(0, i - 1), min(len(pts) - 1, i + 1)
@@ -85,8 +87,24 @@ def g_load(pts):
         if p["gnd"] or dt <= 0 or dt > 40:
             out.append(1.0); continue
         w = abs(((pts[b]["trk"] - pts[a]["trk"] + 540) % 360) - 180) * DEG / dt
-        v = p["gs"] * 0.5144
-        out.append(min(2.5, math.sqrt(1 + (v * w / 9.81) ** 2)))
+        v = max(30, p["gs"] * 0.5144)
+        gam = lambda q: math.atan((q["vr"] * 0.3048 / 60) / max(30, q["gs"] * 0.5144))
+        gdot = (gam(pts[b]) - gam(pts[a])) / dt
+        out.append(min(3.0, math.hypot(math.cos(gam(p)) + v * gdot / 9.81, v * w * math.cos(gam(p)) / 9.81)))
+    return out
+
+
+def bank_est(pts):
+    """Estimated bank in degrees (+ = right) from the turn rate over about 10 s: tan(bank) = V*turn rate/g."""
+    out, lo, hi = [], 0, 0
+    for p in pts:
+        while pts[lo]["t"] < p["t"] - 5: lo += 1
+        while hi < len(pts) - 1 and pts[hi + 1]["t"] <= p["t"] + 5: hi += 1
+        span = pts[hi]["t"] - pts[lo]["t"]
+        if p["gnd"] or hi - lo < 1 or span < 6:
+            out.append(0.0); continue
+        dh = sum(((pts[k + 1]["trk"] - pts[k]["trk"] + 540) % 360) - 180 for k in range(lo, hi))
+        out.append(max(-85, min(85, math.degrees(math.atan(p["gs"] * 0.5144 * dh * DEG / span / 9.81)))))
     return out
 
 
@@ -99,7 +117,20 @@ def highlight_clock(pts):
     if air:
         wins.append((air[0]["t"] - 60, air[0]["t"] + 360, "Takeoff"))
         wins.append((air[-1]["t"] - 360, air[-1]["t"] + 60, "Landing"))
-    # interest: how fast the heading changes over 2 minutes, plus being low away from the airports
+    # the steepest estimated bank and the highest estimated G each get a slow-motion window
+    bk, gl = bank_est(pts), g_load(pts)
+    ib = max(range(len(pts)), key=lambda i: abs(bk[i]))
+    ig = max(range(len(pts)), key=lambda i: gl[i])
+    if abs(bk[ib]) >= 30:
+        wins.append((pts[ib]["t"] - 60, pts[ib]["t"] + 120, "Steepest bank %d° %s" % (round(abs(bk[ib])), "L" if bk[ib] < 0 else "R")))
+    if gl[ig] >= 1.2:
+        w = (pts[ig]["t"] - 60, pts[ig]["t"] + 120, "Top G %.1f" % gl[ig])
+        for n, (a, b, k) in enumerate(wins):
+            if k.startswith("Steepest") and not (w[1] < a or w[0] > b):
+                wins[n] = (min(a, w[0]), max(b, w[1]), k + ", top G %.1f" % gl[ig]); break
+        else:
+            wins.append(w)
+    # then: how fast the heading changes over 2 minutes, plus being low away from the airports
     score = []
     for i, p in enumerate(pts):
         j = i
@@ -225,7 +256,7 @@ def main(flight, plane_json, out):
     corners = [(fs, fs), (img.size[0] - bw, fs), (fs, img.size[1] - bh), (img.size[0] - bw, img.size[1] - bh - fs * 2)]
     kx, ky = min(corners, key=lambda c: sum(c[0] - fs <= u <= c[0] + bw and c[1] - fs <= v <= c[1] + bh for u, v in track_px))
     dr.rectangle((kx - fs // 2, ky - fs // 2, kx + col * 5 + fs, ky + fs * 3), fill=(255, 255, 255))
-    dr.text((kx, ky), "Trail colour: estimated G in turns", fill=(14, 31, 61), font=font)
+    dr.text((kx, ky), "Trail colour: estimated G", fill=(14, 31, 61), font=font)
     for j, (lo, hi, rgb) in enumerate(G_BANDS):
         c = tuple(int(v * 255) for v in rgb)
         dr.rectangle((kx + j * col, ky + int(fs * 1.4), kx + j * col + fs, ky + int(fs * 2.4)), fill=c)
