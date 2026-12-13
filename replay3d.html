@@ -355,10 +355,13 @@ function say(txt){
   if(!voiceOn)return;
   const a=$('alert');a.textContent=txt.toUpperCase();a.hidden=false;clearTimeout(alertTimer);alertTimer=setTimeout(()=>a.hidden=true,2500);
   if(!window.speechSynthesis)return;
-  speechSynthesis.cancel();                              // always the newest alert, no backlog at high speed
   const u=new SpeechSynthesisUtterance(txt);u.rate=1.1;u.pitch=.85;u.lang='en-US';
   const v=speechSynthesis.getVoices().find(v=>v.lang==='en-US');if(v)u.voice=v;
-  speechSynthesis.speak(u);
+  window._utter=u;                                       // keep a reference (Safari can drop unreferenced ones)
+  // newest alert wins; Safari can lose a phrase spoken straight after cancel(), so cancel only when
+  // something is playing and give it a moment before the new one
+  if(speechSynthesis.speaking||speechSynthesis.pending){speechSynthesis.cancel();setTimeout(()=>{speechSynthesis.speak(u);speechSynthesis.resume()},250)}
+  else{speechSynthesis.speak(u);speechSynthesis.resume()}
 }
 $('voice').onclick=()=>{voiceOn=!voiceOn;const b=$('voice');b.setAttribute('aria-pressed',voiceOn);
   b.textContent=(voiceOn?'🔊':'🔇')+' Alerts';if(voiceOn)say('Alerts on');else window.speechSynthesis?.cancel()};
