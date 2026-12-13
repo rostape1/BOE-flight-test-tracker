@@ -15,7 +15,8 @@ from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade, UsdUtils, Vt
 BASE_M = 0.8          # size of the longer side of the map base, metres
 TOP_M = 0.12          # height of the highest point of the flight above the base, metres
 PLANE_M = 0.06        # length of the model plane, metres
-SECONDS = 60          # length of the animation
+SECONDS = 120         # length of the animation
+HIGHLIGHT_SHARE = 0.75  # share of it spent on takeoff, landing and the best turns (slow motion)
 FPS = 30
 TILE_PX = 2048        # map texture size (longer side)
 DEG = math.pi / 180
@@ -60,6 +61,60 @@ def map_texture(x0, y0, x1, y1, out_path):
     # soften the map a little, as on the web page
     img = Image.blend(img, Image.new("RGB", img.size, (238, 242, 247)), 0.25)
     return img, z
+
+
+def highlight_clock(pts):
+    """Maps animation seconds to flight time: slow motion through takeoff, landing and the three most
+    interesting stretches (sharpest turns, low passes), fast-forward through the rest. Never skips."""
+    t0, t1 = pts[0]["t"], pts[-1]["t"]
+    air = [p for p in pts if not p["gnd"]]
+    wins = []
+    if air:
+        wins.append((air[0]["t"] - 60, air[0]["t"] + 360))      # takeoff
+        wins.append((air[-1]["t"] - 360, air[-1]["t"] + 60))    # landing
+    # interest: how fast the heading changes over 2 minutes, plus being low away from the airports
+    score = []
+    for i, p in enumerate(pts):
+        j = i
+        while j < len(pts) - 1 and pts[j]["t"] - p["t"] < 120:
+            j += 1
+        turn = abs(((pts[j]["trk"] - p["trk"] + 540) % 360) - 180) if j > i else 0
+        low = 60 if (not p["gnd"] and p["alt"] < 3000) else 0
+        score.append((turn + low, p["t"]))
+    for sc, t in sorted(score, reverse=True):
+        if len(wins) >= 5 or sc < 30:
+            break
+        w = (t - 60, t + 180)
+        if all(w[1] < a or w[0] > b for a, b in wins):
+            wins.append(w)
+    wins = sorted((max(t0, a), min(t1, b)) for a, b in wins)
+    merged = []
+    for a, b in wins:
+        if merged and a <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], b))
+        else:
+            merged.append((a, b))
+    inside = sum(b - a for a, b in merged)
+    outside = (t1 - t0) - inside
+    share = HIGHLIGHT_SHARE if outside > 0 else 1.0
+    slow = inside / (SECONDS * share) if inside else 1     # flight seconds per animation second
+    fast = outside / (SECONDS * (1 - share)) if outside else 1
+    print("highlights: %s" % ", ".join("%d min" % round((b - a) / 60) for a, b in merged))
+    # piecewise-linear clock
+    knots, ft, at = [(0.0, t0)], t0, 0.0
+    for a, b in merged + [(t1, t1)]:
+        if a > ft:
+            at += (a - ft) / fast; knots.append((at, a))
+        if b > a:
+            at += (b - a) / slow; knots.append((at, b))
+        ft = max(ft, b)
+    def clock(sec):
+        sec = sec * knots[-1][0] / SECONDS
+        for (a0, f0), (a1, f1) in zip(knots, knots[1:]):
+            if sec <= a1:
+                return f0 + (f1 - f0) * ((sec - a0) / (a1 - a0) if a1 > a0 else 0)
+        return knots[-1][1]
+    return clock
 
 
 def mesh(stage, path, points, normals, indices, mat, uvs=None):
@@ -188,9 +243,10 @@ def main(flight, plane_json, out):
                 "alt": a["alt"] + (b["alt"] - a["alt"]) * f, "trk": (a["trk"] + dtr * f) % 360,
                 "gs": a["gs"] + (b["gs"] - a["gs"]) * f, "vr": a["vr"] if f < .5 else b["vr"], "gnd": a["gnd"] and b["gnd"]}
 
+    flight_time = highlight_clock(pts)
     prev_yaw = None
     for k in range(0, SECONDS * FPS + 1, 2):
-        tt = t0 + (t1 - t0) * k / (SECONDS * FPS)
+        tt = flight_time(k / FPS)
         s = at(tt)
         x, z = P(*merc(s["lat"], s["lon"]))
         y = 0.001 + s["alt"] * vz
