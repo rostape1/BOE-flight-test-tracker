@@ -92,13 +92,17 @@ map.on('zoom',()=>{if(typeof planeAt!=='undefined'&&planeAt){const mpp=40075016.
 // ---- a simple 777-9, built from basic shapes (metres; x = right wing, y = up, nose toward -z) ----
 function make777(){
   const g=new THREE.Group(),M=c=>new THREE.MeshLambertMaterial({color:c,side:THREE.DoubleSide});
-  const white=M(0xf3f5f9),blue=M(0x12398f),sky=M(0x48c0ee),finc=M(0x2b9be0),finDeep=M(0x1660b8),finLight=M(0x7fcdf3),grey=M(0xd3d9e2),dark=M(0x1d2430),
+  const white=M(0xf3f5f9),blue=M(0x12398f),sky=M(0x48c0ee),finc=M(0x2b9be0),grey=M(0xd3d9e2),dark=M(0x1d2430),
     silver=M(0xb9c0ca),fan=M(0x3a414d),tyre=M(0x22262c);
   const add=(geo,mat,[x,y,z]=[0,0,0],rot)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);if(rot)m.rotation.set(...rot);g.add(m);return m};
   const R=3.1;
   add(new THREE.CylinderGeometry(R,R,58,28),white,[0,0,-2],[Math.PI/2,0,0]);                 // fuselage
   add(new THREE.SphereGeometry(R,28,16).scale(1,1,2.3),white,[0,0,-31]);                   // nose
-  add(new THREE.CylinderGeometry(R*.3,R,13,28),white,[0,.9,33.5],[Math.PI/2+.07,0,0]);       // tail cone
+  { // tail cone: starts flush with the body, top stays nearly level, underside sweeps up
+    const tc=new THREE.CylinderGeometry(R*.3,R,13,28).rotateX(Math.PI/2).translate(0,0,33.5),a=tc.attributes.position;
+    for(let i=0;i<a.count;i++)a.setY(i,a.getY(i)+(a.getZ(i)-27)/13*1.9);
+    tc.computeVertexNormals();add(tc,white);
+  }
   add(new THREE.SphereGeometry(R*1.006,28,4,Math.PI*1.18,Math.PI*.64,Math.PI*.29,Math.PI*.06).scale(1,1,2.3),dark,[0,0,-31]); // cockpit windows
   { // cabin windows: one merged mesh of small dark panes along each side, above the blue
     const pos=[],one=new THREE.BoxGeometry(.06,.36,.26).toNonIndexed().attributes.position.array;
@@ -108,7 +112,9 @@ function make777(){
   // house colours (from a photo, no logo or lettering): dark blue lower body below a thin light-blue line
   const B=100*DEG;                                                                            // blue reaches 100 deg up from the belly
   add(new THREE.CylinderGeometry(R*1.004,R*1.004,58,28,1,true,-B,2*B),blue,[0,0,-2],[Math.PI/2,0,0]);
-  add(new THREE.CylinderGeometry(R*.3*1.004,R*1.004,13,28,1,true,-B,2*B),blue,[0,.9,33.5],[Math.PI/2+.07,0,0]);
+  { const bc=new THREE.CylinderGeometry(R*.3*1.004,R*1.004,13,28,1,true,-B,2*B).rotateX(Math.PI/2).translate(0,0,33.5),a=bc.attributes.position;
+    for(let i=0;i<a.count;i++)a.setY(i,a.getY(i)+(a.getZ(i)-27)/13*1.9);   // same shape as the tail cone
+    bc.computeVertexNormals();add(bc,blue); }
   add(new THREE.SphereGeometry(R*1.002,28,16,0,Math.PI*2,Math.PI-B,B).scale(1,1,2.3),blue,[0,0,-31]);
   for(const s of[-1,1])add(new THREE.BoxGeometry(.12,.35,56),sky,[s*R*1.0,-R*Math.cos(B),-2]); // cheatline
   // wings: swept about 33 degrees, low on the body, a little dihedral; the 777X's folding tips hinge
@@ -133,13 +139,23 @@ function make777(){
   const tail=s=>{const sh=new THREE.Shape([[1,28.5],[11,35.5],[11.4,37.6],[1,36.5]].map(([x,z])=>new THREE.Vector2(s*x,z)));
     add(new THREE.ExtrudeGeometry(sh,{depth:.5,bevelEnabled:false}).rotateX(Math.PI/2),grey,[0,1.6,0])};
   tail(1);tail(-1);
-  const fin=new THREE.Shape([[27,0],[36,15.5],[39.5,15.5],[39.5,0]].map(([z,y])=>new THREE.Vector2(z,y)));
-  add(new THREE.ExtrudeGeometry(fin,{depth:.6,bevelEnabled:false}).rotateY(-Math.PI/2).translate(.3,0,0),finc,[0,R*.8,0]);
-  const root=new THREE.Shape([[27,0],[39.5,0],[39.5,4.2],[34,2.6],[29.5,2.2],[28.2,2.3]].map(([z,y])=>new THREE.Vector2(z,y)));
-  for(const sd of[-1,1]){
-    add(new THREE.ShapeGeometry(root).rotateY(-Math.PI/2),finDeep,[sd*.32,R*.8,0]);
-    add(new THREE.RingGeometry(2.5,3.4,40).translate(35.6,7.6,0).rotateY(-Math.PI/2),finLight,[sd*.33,R*.8,0]);
+  // fin: root sits into the top of the body and tail cone (no gap), trailing edge ends on the cone
+  const fin=new THREE.Shape([[26.6,0],[35.6,15.5],[38.9,15.5],[38.4,0]].map(([z,y])=>new THREE.Vector2(z,y)));
+  const finGeo=new THREE.ExtrudeGeometry(fin,{depth:.6,bevelEnabled:false}).rotateY(-Math.PI/2).translate(.3,0,0);
+  let finMat=finc;
+  if(typeof document!=='undefined'){ // painted fin: blue fading lighter at the root, a halftone of lighter dots and a cyan sweep
+    const W=512,H=640,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+    const gr=x.createLinearGradient(W,0,0,H);gr.addColorStop(0,'#1452b4');gr.addColorStop(1,'#2a86da');x.fillStyle=gr;x.fillRect(0,0,W,H);
+    x.fillStyle='rgba(120,190,245,.55)';
+    for(let yy=10;yy<H;yy+=26)for(let xx=(yy/26%2)*13;xx<W;xx+=26){const f=Math.min(1,Math.max(0,(xx/W*.6+yy/H*.6)));
+      x.beginPath();x.arc(xx,yy,3+8*f,0,7);x.fill()}
+    x.strokeStyle='rgba(110,215,250,.92)';x.lineWidth=58;x.lineCap='round';
+    x.beginPath();x.moveTo(.18*W,.98*H);x.bezierCurveTo(.30*W,.55*H,.55*W,.30*H,.95*W,.16*H);x.stroke();
+    const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;
+    tex.repeat.set(1/(38.9-26.6),1/15.5);tex.offset.set(-26.6/(38.9-26.6),0);
+    finMat=new THREE.MeshLambertMaterial({map:tex,side:THREE.DoubleSide});
   }
+  add(finGeo,finMat,[0,R*.8,0]).userData.arColor='#2b9be0';   // the AR model gets a plain blue fin
   // landing gear (shown near the ground by the replay): two 6-wheel main bogies and a 2-wheel nose gear
   const gear=new THREE.Group();gear.name='gear';g.add(gear);g.userData.gear=gear;
   const gp=(geo,mat,[x,y,z],rot)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);if(rot)m.rotation.set(...rot);gear.add(m)};

@@ -9,7 +9,7 @@ const out={};
 g.traverse(m=>{if(!m.isMesh||m.parent?.name==='gear')return;   // the diorama flies gear-up
   let geo=m.geometry.clone().applyMatrix4(m.matrixWorld);if(!geo.index){const n=geo.attributes.position.count;geo.setIndex([...Array(n).keys()])}
   geo.computeVertexNormals();
-  const k='#'+m.material.color.getHexString(THREE.SRGBColorSpace);const o=out[k]||(out[k]={pos:[],nrm:[],idx:[]});const base=o.pos.length/3;
+  const k=m.userData.arColor||'#'+m.material.color.getHexString(THREE.SRGBColorSpace);const o=out[k]||(out[k]={pos:[],nrm:[],idx:[]});const base=o.pos.length/3;
   o.pos.push(...geo.attributes.position.array);o.nrm.push(...geo.attributes.normal.array);o.idx.push(...Array.from(geo.index.array,i=>i+base));});
 fs.writeFileSync('plane.json',JSON.stringify(out));
 for(const[k,v]of Object.entries(out))console.log(k,v.idx.length/3,'triangles');
