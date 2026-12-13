@@ -1,7 +1,7 @@
 # Ideas / to do
 
 ## Low priority
-- **Next-day flight report with estimated G.** Live checks are once a minute, too coarse to see turns
+- **Estimated G in the replay.** Full-detail tracks now arrive daily in `flights/` (see README). Still to do: Live checks are once a minute, too coarse to see turns
   or pull-ups. adsb.lol publishes each day's full-detail history (positions every few seconds) as
   GitHub releases (adsblol/globe_history_YYYY; see https://www.adsb.lol/docs/open-data/historical/).
   Pull the BOE001-BOE004 traces from it and estimate turn G from turn rate and speed, plus max

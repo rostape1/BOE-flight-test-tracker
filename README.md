@@ -20,3 +20,10 @@ The map shows a yellow "out of date" warning if the Google script stops updating
 ## Running without Google
 `monitor.py` does the same checks from any always-on computer (Python 3.8+, no packages); see the top of the file
 for email / ntfy / Telegram settings. Run with `python3 monitor.py`.
+
+## Flight history and replay
+`replay.html` plays back past BOE001–BOE004 flights on a map. The **Fetch flight history** workflow
+(`.github/workflows/fetch-flights.yml`, every 6 hours) streams adsb.lol's daily archive
+(github.com/adsblol/globe_history_YYYY, published the day after), keeps only flights flown as
+BOE001–BOE004, and saves each as a small gzip file in `flights/` (about 35 KB for a 5-hour flight).
+Nothing else from the archive is stored. To redo a day, run the workflow by hand with that date.
