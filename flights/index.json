@@ -1,6 +1,55 @@
-[
- {
-  "file": "demo.json",
-  "label": "Demo flight (made up)"
- }
-]
+{
+ "flights": [
+  {
+   "file": "2026-12-11_BOE003_1237.json.gz",
+   "cs": "BOE003",
+   "reg": "N779XY",
+   "type": "B779",
+   "hex": "aa8c9a",
+   "aircraft": "777-9",
+   "start": 1797021442,
+   "end": 1797033597,
+   "max_alt": 33050,
+   "date": "2026-12-11"
+  },
+  {
+   "file": "2026-12-11_BOE003_1138.json.gz",
+   "cs": "BOE003",
+   "reg": "N779XY",
+   "type": "B779",
+   "hex": "aa8c9a",
+   "aircraft": "777-9",
+   "start": 1797017932,
+   "end": 1797019080,
+   "max_alt": 13950,
+   "date": "2026-12-11"
+  },
+  {
+   "file": "2026-12-11_BOE003_1011.json.gz",
+   "cs": "BOE003",
+   "reg": "N779XY",
+   "type": "B779",
+   "hex": "aa8c9a",
+   "aircraft": "777-9",
+   "start": 1797012679,
+   "end": 1797016549,
+   "max_alt": 15000,
+   "date": "2026-12-11"
+  },
+  {
+   "file": "2026-12-11_BOE001_1001.json.gz",
+   "cs": "BOE001",
+   "reg": "N779XW",
+   "type": "B779",
+   "hex": "aa8c98",
+   "aircraft": "777-9",
+   "start": 1797012079,
+   "end": 1797028104,
+   "max_alt": 38000,
+   "date": "2026-12-11"
+  }
+ ],
+ "days": [
+  "2026-12-11"
+ ]
+}
