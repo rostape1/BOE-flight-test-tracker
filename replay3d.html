@@ -58,6 +58,7 @@ canvas{width:100%;height:90px;display:block;cursor:crosshair;touch-action:none}
     <input type="range" id="seek" min="0" max="1" step="1" value="0" disabled aria-label="Time">
     <label>Speed <select id="speed"><option>10</option><option>30</option><option selected>60</option><option>120</option><option>300</option></select>×</label>
     <label>View <select id="view"><option value="chase" selected>Chase</option><option value="side">Side</option><option value="top">Above</option><option value="free">Free</option></select></label>
+    <button id="voice" aria-pressed="false" title="Spoken alerts (approximate): bank angle past 40°, and height callouts on the final approach. Synthesized voice, typical airliner settings; the 777X's own settings are not public.">🔇 Alerts</button>
   </div>
   <div class="read" id="read"><span id="msg">Choose a flight above, or open a track file.</span></div>
   <div id="atc" style="font:12px var(--mono);color:var(--dim)"></div>
@@ -264,7 +265,7 @@ function estBank(pts){
 }
 
 async function useLeg(i){
-  pts=legs[i];estBank(pts);pause();await ready;
+  pts=legs[i];estBank(pts);approach();pause();await ready;
   buildTrack();
   const b=new maplibregl.LngLatBounds();pts.forEach(p=>b.extend([p.lon,p.lat]));
   if($('view').value==='free'||$('view').value==='top')map.fitBounds(b,{padding:40,pitch:50,duration:0});
@@ -313,7 +314,7 @@ function setT(tt){
 function frame(now){
   if(!playing)return;
   const dt=Math.min(.25,(now-lastFrame)/1000);lastFrame=now;
-  setT(t+dt*Number($('speed').value));
+  const was=t;setT(t+dt*Number($('speed').value));alerts(was,t);
   if(t>=pts.at(-1).t){pause();return}
   requestAnimationFrame(frame);
 }
@@ -340,6 +341,39 @@ function readout(s){
   const bk=s.gnd?null:s.roll??s.eb;
   if(bk!=null)items.push(['BANK',Math.abs(bk).toFixed(0)+'°'+(Math.round(bk)<0?' L':Math.round(bk)>0?' R':'')+(s.roll==null?' <span class="k">est.</span>':'')]);
   $('read').innerHTML=(head.length?`<span><b>${head[0]}</b></span>`:'')+items.map(([k,v],i)=>`<span${i?'':' id="clock"'}>${k?`<span class="k">${k}</span>`:''}${v}</span>`).join('');
+}
+
+// ---- spoken alerts (approximate), in a synthesized voice ----
+// "Bank angle, bank angle" past 40 deg, again each time the bank grows another 20% (as EGPWS does);
+// height callouts on the final approach. Height = altitude above the last airborne report before
+// touchdown (no radio altimeter in the data), so the callouts are approximate.
+let voiceOn=false,bankNext=40,APP=null;
+const CALLS=[[2500,'Twenty five hundred'],[1000,'One thousand'],[500,'Five hundred'],[100,'One hundred'],[50,'Fifty'],[40,'Forty'],[30,'Thirty'],[20,'Twenty'],[10,'Ten']];
+function say(txt){
+  if(!voiceOn||!window.speechSynthesis)return;
+  speechSynthesis.cancel();                              // always the newest alert, no backlog at high speed
+  const u=new SpeechSynthesisUtterance(txt);u.rate=1.1;u.pitch=.85;u.lang='en-US';
+  const v=speechSynthesis.getVoices().find(v=>v.lang==='en-US');if(v)u.voice=v;
+  speechSynthesis.speak(u);
+}
+$('voice').onclick=()=>{voiceOn=!voiceOn;const b=$('voice');b.setAttribute('aria-pressed',voiceOn);
+  b.textContent=(voiceOn?'🔊':'🔇')+' Alerts';if(voiceOn)say('Alerts on');else window.speechSynthesis?.cancel()};
+function approach(){
+  APP=null;const iL=pts.findLastIndex(p=>!p.gnd);
+  if(iL<1||iL>=pts.length-1)return;                     // no landing in this leg
+  const a=pts[iL].alt||0;let j=iL;
+  while(j>0&&(pts[j].gnd||(pts[j].alt||0)-a<2600))j--;
+  APP={top:pts[j].t,td:pts[iL+1].t,alt:a};
+}
+function alerts(t0,t1){
+  if(!voiceOn||t1<=t0||t1-t0>90)return;
+  const s=stateAt(t1),b=Math.abs(s.gnd?0:(s.roll??s.eb??0));
+  if(b>=bankNext){say('Bank angle, bank angle');bankNext=b*1.2}else if(b<35)bankNext=40;
+  if(APP&&t1>APP.top&&t0<APP.td){
+    const h0=(stateAt(t0).alt||0)-APP.alt,h1=s.gnd?0:(s.alt||0)-APP.alt;
+    const c=CALLS.filter(([ft])=>h0>ft&&h1<=ft).at(-1);
+    if(c)say(c[1]);
+  }
 }
 
 // ---- ATC audio: which LiveATC archive slot covers the takeoff and landing at Boeing Field ----
