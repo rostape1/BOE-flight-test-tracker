@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flight replay · Boeing test flights</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--line:#e1e6ee;--ink:#0e1f3d;--dim:#5b6b85;--blue:#0039a6;--sky:#5fa8ff;--gnd:#3a8dde;--mono:"B612 Mono",ui-monospace,Menlo,monospace}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:#fff;color:var(--ink);font:15px/1.4 "B612",system-ui,sans-serif;display:grid;grid-template-rows:auto 1fr auto;height:100dvh}
+header{position:relative;background:var(--blue);color:#fff;padding:12px 16px 26px;overflow:hidden;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+header::after{content:"";position:absolute;left:-10%;right:-10%;bottom:6px;height:9px;background:var(--sky);transform:skewY(-2deg)}
+header::before{content:"";position:absolute;left:-10%;right:-10%;bottom:-12px;height:20px;background:#fff;transform:skewY(-2deg)}
+h1{font-size:20px;margin:0;font-weight:700;white-space:nowrap}
+header a{color:#cfe0ff;font-size:13px}
+.pick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-left:auto;position:relative;z-index:1}
+select,button,label.file{font:700 13px var(--mono);border:1px solid #cfe0ff;background:#fff;color:var(--blue);border-radius:4px;padding:6px 10px;cursor:pointer}
+label.file input{display:none}
+#map{background:#eef2f7}
+.tiles{filter:saturate(.35) brightness(1.03)}
+.leaflet-container{font-family:var(--mono)}
+.panel{border-top:3px solid var(--blue);padding:10px 14px 12px;display:grid;gap:8px}
+.ctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#play{min-width:84px;background:var(--blue);color:#fff;border-color:var(--blue)}
+#seek{flex:1;min-width:160px;accent-color:var(--blue)}
+.ctl label{font:13px var(--mono);color:var(--dim);display:flex;gap:6px;align-items:center}
+.read{display:flex;flex-wrap:wrap;gap:4px 20px;font:14px var(--mono)}
+.read span{white-space:nowrap}.read .k{color:var(--dim);margin-right:5px;font-size:12px}
+#clock{font-weight:700}
+canvas{width:100%;height:90px;display:block;cursor:crosshair;touch-action:none}
+#msg{font:13px var(--mono);color:var(--dim)}
+.leaflet-control-attribution{font-size:10px}
+@media(max-width:600px){h1{font-size:18px}header{padding:10px 12px 22px}.pick{margin-left:0}select,button,label.file{padding:5px 8px}
+  canvas{height:72px}.read{font-size:13px;gap:2px 14px}.panel{padding:8px 12px 10px}}
+.plane{background:none;border:0}
+.plane svg{display:block;filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px #fff)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Flight replay</h1>
+  <a href="./">← Live map</a>
+  <div class="pick">
+    <select id="flight" aria-label="Flight"><option value="">Choose a flight…</option></select>
+    <select id="leg" aria-label="Part of the day" hidden></select>
+    <label class="file">Open file…<input type="file" id="file" accept=".json,.gz,application/json,application/gzip"></label>
+  </div>
+</header>
+<div id="map"></div>
+<section class="panel">
+  <div class="ctl">
+    <button id="play" disabled>▶ Play</button>
+    <input type="range" id="seek" min="0" max="1" step="1" value="0" disabled aria-label="Time">
+    <label>Speed <select id="speed"><option>10</option><option>30</option><option selected>60</option><option>120</option><option>300</option></select>×</label>
+    <label><input type="checkbox" id="follow" checked> Follow</label>
+  </div>
+  <div class="read" id="read"><span id="msg">Choose a flight above, or open a track file.</span></div>
+  <canvas id="prof" aria-label="Altitude profile: tap to jump"></canvas>
+</section>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const map=L.map('map',{zoomControl:true}).setView([47.53,-122.30],8);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,className:'tiles',
+  attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · track data <a href="https://www.adsb.lol/">adsb.lol</a> (ODbL)'}).addTo(map);
+
+const PLANE='<svg width="38" height="38" viewBox="0 0 24 24"><path fill="#0039a6" stroke="#fff" stroke-width=".8" stroke-linejoin="round" d="M12 2.5c.7 0 1.1.7 1.1 1.8v5.1l7.4 4.3v1.8l-7.4-2.2v4.6l2.1 1.5v1.2L12 19.8l-3.2.8v-1.2l2.1-1.5v-4.6l-7.4 2.2V13.7l7.4-4.3V4.3c0-1.1.4-1.8 1.1-1.8z"/></svg>';
+let plane=null,full=null,flown=null,pts=[],legs=[],info={},t=0,playing=false,lastFrame=0,flownIdx=-1;
+
+// ---- loading ------------------------------------------------------------------------------
+async function bytesToJson(buf){
+  const b=new Uint8Array(buf);
+  if(b[0]===0x1f&&b[1]===0x8b){
+    const s=new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return JSON.parse(await new Response(s).text());
+  }
+  return JSON.parse(new TextDecoder().decode(b));
+}
+async function loadUrl(url){
+  msg('Loading…');
+  try{const r=await fetch(url,{cache:'no-cache'});if(!r.ok)throw new Error(r.status);open(await bytesToJson(await r.arrayBuffer()))}
+  catch(e){msg('Could not load that flight ('+e.message+').')}
+}
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+  try{open(await bytesToJson(await f.arrayBuffer()));$('flight').value=''}catch(err){msg('That file is not a readable track file.')}};
+
+/* readsb trace format: [secs after timestamp, lat, lon, alt|"ground"|null, gs, track, flags, vrate, extra, source, geom_alt, geom_rate, ias, roll] */
+function open(d){
+  if(!d||!Array.isArray(d.trace))return msg('That file has no "trace" in it.');
+  info={reg:d.r,type:d.t,desc:d.desc,label:d.label,icao:d.icao};
+  const all=[];let lastAlt=null;
+  for(const e of d.trace){
+    if(e[1]==null||e[2]==null)continue;
+    const gnd=e[3]==='ground';let alt=gnd?0:e[3];
+    if(alt==null)alt=lastAlt;else lastAlt=alt;
+    const x=e[8]||{};
+    all.push({t:d.timestamp+e[0],lat:e[1],lon:e[2],alt,gnd,gs:e[4],trk:e[5],leg:!!(e[6]&2),vr:e[7],ias:e[12]??x.ias??null,roll:e[13]??x.roll??null,
+      cs:(x.flight||'').trim()});
+  }
+  if(all.length<2)return msg('Not enough positions in that file.');
+  // split into flights: new-leg flag, or a gap of 30+ min
+  legs=[];let cur=[];
+  all.forEach((p,i)=>{if(i&&(p.leg||p.t-all[i-1].t>1800)&&cur.length){legs.push(cur);cur=[]}cur.push(p)});
+  legs.push(cur);
+  legs=legs.filter(l=>l.length>5);
+  const air=l=>l.filter(p=>!p.gnd).length;
+  const sel=$('leg');sel.innerHTML='';
+  legs.forEach((l,i)=>{const cs=l.find(p=>p.cs)?.cs;sel.add(new Option(`${clock(l[0].t)}–${clock(l.at(-1).t)}${cs?' · '+cs:''}${air(l)?'':' (ground)'}`,i))});
+  sel.hidden=legs.length<2;
+  let best=0;legs.forEach((l,i)=>{if(air(l)>air(legs[best]))best=i});
+  sel.value=best;useLeg(best);
+}
+$('leg').onchange=e=>useLeg(+e.target.value);
+
+function useLeg(i){
+  pts=legs[i];pause();
+  [full,flown,plane].forEach(l=>l&&l.remove());
+  const ll=pts.map(p=>[p.lat,p.lon]);
+  full=L.polyline(ll,{color:'#8aa0c0',weight:2,opacity:.7,dashArray:'3 6'}).addTo(map);
+  flown=L.polyline([],{color:'#0039a6',weight:3}).addTo(map);
+  plane=L.marker(ll[0],{icon:L.divIcon({className:'plane',html:PLANE,iconSize:[38,38],iconAnchor:[19,19]}),interactive:false}).addTo(map);
+  map.fitBounds(full.getBounds(),{padding:[30,30]});
+  const s=$('seek');s.min=pts[0].t;s.max=pts.at(-1).t;s.disabled=false;$('play').disabled=false;
+  // start at takeoff if the file begins with time on the ground
+  const first=pts.findIndex(p=>!p.gnd);
+  flownIdx=-1;setT(first>2?pts[first-2].t:pts[0].t);
+  drawProfile();
+}
+
+// ---- playback -----------------------------------------------------------------------------
+function idxAt(tt){let lo=0,hi=pts.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(pts[m].t<=tt)lo=m;else hi=m-1}return lo}
+const lerp=(a,b,f)=>a==null?b:b==null?a:a+(b-a)*f;
+function angLerp(a,b,f){if(a==null)return b;if(b==null)return a;let d=((b-a+540)%360)-180;return (a+d*f+360)%360}
+function stateAt(tt){
+  const i=idxAt(tt),a=pts[i],b=pts[Math.min(i+1,pts.length-1)];
+  const f=b.t>a.t&&b.t-a.t<120?Math.min(1,Math.max(0,(tt-a.t)/(b.t-a.t))):0;
+  return {i,lat:lerp(a.lat,b.lat,f),lon:lerp(a.lon,b.lon,f),alt:lerp(a.alt,b.alt,f),gnd:f<.5?a.gnd:b.gnd,gs:lerp(a.gs,b.gs,f),
+    trk:angLerp(a.trk,b.trk,f),vr:f<.5?a.vr:b.vr,ias:f<.5?a.ias:b.ias,roll:f<.5?a.roll:b.roll};
+}
+function setT(tt){
+  t=Math.max(pts[0].t,Math.min(pts.at(-1).t,tt));
+  const s=stateAt(t),pos=[s.lat,s.lon];
+  plane.setLatLng(pos);
+  const svg=plane.getElement()?.firstChild;if(svg)svg.style.transform=`rotate(${s.trk||0}deg)`;
+  if(s.i!==flownIdx){flownIdx=s.i;flown.setLatLngs(pts.slice(0,s.i+1).map(p=>[p.lat,p.lon]).concat([pos]))}
+  else{const l=flown.getLatLngs();l[l.length-1]=L.latLng(pos);flown.setLatLngs(l)}
+  if($('follow').checked&&playing&&!map.getBounds().pad(-.2).contains(pos))map.panTo(pos,{animate:false});
+  $('seek').value=t;readout(s);drawCursor();
+}
+function frame(now){
+  if(!playing)return;
+  const dt=Math.min(.25,(now-lastFrame)/1000);lastFrame=now;
+  setT(t+dt*Number($('speed').value));
+  if(t>=pts.at(-1).t){pause();return}
+  requestAnimationFrame(frame);
+}
+function play(){if(!pts.length)return;if(t>=pts.at(-1).t)setT(pts[0].t);playing=true;lastFrame=performance.now();$('play').textContent='❚❚ Pause';requestAnimationFrame(frame)}
+function pause(){playing=false;$('play').textContent='▶ Play'}
+$('play').onclick=()=>playing?pause():play();
+$('seek').oninput=e=>setT(Number(e.target.value));
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&pts.length&&e.target.tagName!=='SELECT'&&e.target.tagName!=='INPUT'){e.preventDefault();playing?pause():play()}});
+
+// ---- readout ------------------------------------------------------------------------------
+const TZ='America/Los_Angeles';
+function clock(ts){return new Date(ts*1000).toLocaleTimeString('en-US',{timeZone:TZ,hour:'numeric',minute:'2-digit'})}
+function dur(s){s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?h+' h ':'')+m+' min'}
+const n=v=>v==null?'—':Math.round(v).toLocaleString('en-US');
+function msg(m){$('read').innerHTML=`<span id="msg">${m}</span>`}
+function readout(s){
+  const date=new Date(t*1000).toLocaleDateString('en-US',{timeZone:TZ,month:'short',day:'numeric'});
+  const head=[info.label||[pts.find(p=>p.cs)?.cs,info.reg].filter(Boolean).join(' · ')].filter(Boolean);
+  const items=[['',`${date} ${new Date(t*1000).toLocaleTimeString('en-US',{timeZone:TZ,hour:'numeric',minute:'2-digit',second:'2-digit'})}`],
+    ['FLOWN',dur(t-pts[0].t)],['ALT',s.gnd?'Ground':n(s.alt)+' ft'],['SPD',n(s.gs)+' kt'],
+    ['V/S',s.vr==null?'—':(s.vr>0?'+':'')+n(s.vr)+' ft/min'],['HDG',s.trk==null?'—':String(Math.round(s.trk)%360).padStart(3,'0')+'°']];
+  if(s.ias!=null)items.push(['IAS',n(s.ias)+' kt']);
+  if(s.roll!=null)items.push(['BANK',Math.abs(s.roll).toFixed(0)+'° '+(s.roll<0?'L':s.roll>0?'R':'')]);
+  $('read').innerHTML=(head.length?`<span><b>${head[0]}</b></span>`:'')+items.map(([k,v],i)=>`<span${i?'':' id="clock"'}>${k?`<span class="k">${k}</span>`:''}${v}</span>`).join('');
+}
+
+// ---- altitude profile ---------------------------------------------------------------------
+const cv=$('prof'),cx=cv.getContext('2d');let base=null,maxAlt=1;
+function drawProfile(){
+  const r=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;cv.width=w*r;cv.height=h*r;cx.setTransform(r,0,0,r,0,0);
+  cx.clearRect(0,0,w,h);
+  maxAlt=Math.max(1000,...pts.map(p=>p.alt||0));
+  const t0=pts[0].t,t1=pts.at(-1).t,X=tt=>(tt-t0)/(t1-t0||1)*w,Y=a=>h-14-(a||0)/maxAlt*(h-22);
+  cx.font='11px "B612 Mono",monospace';cx.fillStyle='#5b6b85';cx.strokeStyle='#e1e6ee';
+  const step=maxAlt>30000?10000:maxAlt>12000?5000:2000;
+  for(let a=step;a<maxAlt;a+=step){cx.beginPath();cx.moveTo(0,Y(a));cx.lineTo(w,Y(a));cx.stroke();cx.fillText((a/1000)+'k ft',4,Y(a)-2)}
+  cx.beginPath();cx.moveTo(X(t0),Y(0));pts.forEach(p=>cx.lineTo(X(p.t),Y(p.alt)));cx.lineTo(X(t1),Y(0));cx.closePath();
+  cx.fillStyle='rgba(95,168,255,.35)';cx.fill();
+  cx.beginPath();pts.forEach((p,i)=>i?cx.lineTo(X(p.t),Y(p.alt)):cx.moveTo(X(p.t),Y(p.alt)));cx.strokeStyle='#0039a6';cx.lineWidth=1.5;cx.stroke();cx.lineWidth=1;
+  cx.fillStyle='#5b6b85';cx.fillText(clock(t0),2,h-2);const e=clock(t1);cx.fillText(e,w-cx.measureText(e).width-2,h-2);
+  base=cx.getImageData(0,0,cv.width,cv.height);drawCursor();
+}
+function drawCursor(){
+  if(!base||!pts.length)return;cx.putImageData(base,0,0);
+  const w=cv.clientWidth,h=cv.clientHeight,x=(t-pts[0].t)/(pts.at(-1).t-pts[0].t||1)*w;
+  cx.strokeStyle='#c4501b';cx.lineWidth=2;cx.beginPath();cx.moveTo(x,0);cx.lineTo(x,h-12);cx.stroke();cx.lineWidth=1;
+}
+function seekFromProfile(e){if(!pts.length)return;const r=cv.getBoundingClientRect();
+  setT(pts[0].t+(e.clientX-r.left)/r.width*(pts.at(-1).t-pts[0].t))}
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);seekFromProfile(e)});
+cv.addEventListener('pointermove',e=>{if(e.buttons)seekFromProfile(e)});
+addEventListener('resize',()=>pts.length&&drawProfile());
+
+// ---- flight list --------------------------------------------------------------------------
+(async()=>{
+  const want=new URLSearchParams(location.search).get('f');
+  try{
+    const list=await (await fetch('flights/index.json',{cache:'no-cache'})).json();
+    list.forEach(f=>$('flight').add(new Option(f.label,f.file)));
+  }catch(e){}
+  $('flight').onchange=e=>{if(!e.target.value)return;history.replaceState(null,'','?f='+encodeURIComponent(e.target.value));loadUrl('flights/'+e.target.value)};
+  const sel=$('flight');
+  const pick=want||(sel.options.length>1?sel.options[1].value:'');
+  if(pick&&/^[\w.-]+$/.test(pick)){sel.value=pick;loadUrl('flights/'+pick)}
+})();
+</script>
+</body>
+</html>
