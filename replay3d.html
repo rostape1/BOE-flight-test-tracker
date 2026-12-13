@@ -200,7 +200,39 @@ function make777(){
 
 // ---- three.js layer: the plane, plus the track drawn at its real height with a see-through "curtain" ----
 const camera=new THREE.Camera(),planeScene=new THREE.Scene(),trackScene=new THREE.Scene();
-for(const sc of[planeScene,trackScene]){sc.add(new THREE.AmbientLight(0xffffff,1.5));const d=new THREE.DirectionalLight(0xffffff,2.2);d.position.set(-.4,1,-.3);sc.add(d)}
+const LIGHTS=[];
+for(const sc of[planeScene,trackScene]){const a=new THREE.AmbientLight(0xffffff,1.5),d=new THREE.DirectionalLight(0xffffff,2.2);d.position.set(-.4,1,-.3);sc.add(a,d);LIGHTS.push([a,d])}
+
+// ---- sun and sky for the time of day: where the sun is, warm light near sunrise/sunset, dark at night ----
+function sunPos(ts,lat,lon){                         // degrees: elevation above the horizon, azimuth from north
+  const n=ts/86400+2440587.5-2451545,r=Math.PI/180;
+  const L=(280.46+.9856474*n)%360,g=(357.528+.9856003*n)*r,lam=(L+1.915*Math.sin(g)+.02*Math.sin(2*g))*r,eps=(23.439-4e-7*n)*r;
+  const ra=Math.atan2(Math.cos(eps)*Math.sin(lam),Math.cos(lam)),dec=Math.asin(Math.sin(eps)*Math.sin(lam));
+  const H=(((18.697374558+24.06570982441908*n)%24)*15+lon)*r-ra,ph=lat*r;
+  const el=Math.asin(Math.sin(ph)*Math.sin(dec)+Math.cos(ph)*Math.cos(dec)*Math.cos(H));
+  const az=Math.atan2(-Math.sin(H),Math.tan(dec)*Math.cos(ph)-Math.sin(ph)*Math.cos(H));
+  return {el:el/r,az:(az/r+360)%360};
+}
+const SKY=[ // by sun elevation: sky, horizon, fog, map brightness, sun colour, sun strength, ambient
+  [-8,'#0b1630','#1e2a4a','#1a2238',.35,0x8090c0,.25,.55],
+  [-3,'#2b3f73','#d98a5f','#8c7a86',.6,0xffa070,.8,.9],
+  [3,'#7a9ed8','#f6c28b','#f3d6b5',.9,0xffc890,1.6,1.2],
+  [10,'#6fa8ee','#e6eefa','#eef3fa',1,0xffffff,2.2,1.5]];
+const mixC=(a,b,f)=>'#'+[0,2,4].map(i=>Math.round(parseInt(a.slice(1+i,3+i),16)*(1-f)+parseInt(b.slice(1+i,3+i),16)*f).toString(16).padStart(2,'0')).join('');
+let sunAt=-1e9;
+function applySun(s){
+  if(Math.abs(t-sunAt)<30||!map.loaded())return;sunAt=t;
+  const {el,az}=sunPos(t,s.lat,s.lon);
+  let i=0;while(i<SKY.length-2&&el>SKY[i+1][0])i++;
+  const A=SKY[i],B=SKY[i+1],f=Math.max(0,Math.min(1,(el-A[0])/(B[0]-A[0]))),m=(k)=>A[k]+(B[k]-A[k])*f;
+  map.setSky({'sky-color':mixC(A[1],B[1],f),'horizon-color':mixC(A[2],B[2],f),'fog-color':mixC(A[3],B[3],f),
+    'sky-horizon-blend':.6,'horizon-fog-blend':.7,'fog-ground-blend':.7});
+  map.setPaintProperty('osm','raster-brightness-max',m(4));
+  map.setPaintProperty('shade','hillshade-illumination-direction',Math.round(az)%360);
+  const col=new THREE.Color(A[5]).lerp(new THREE.Color(B[5]),f),e=Math.max(el,3)*DEG,a=az*DEG;
+  for(const [amb,dir] of LIGHTS){amb.intensity=m(7);dir.intensity=m(6);dir.color.copy(col);
+    dir.position.set(Math.sin(a)*Math.cos(e),Math.sin(e),-Math.cos(a)*Math.cos(e))}   // local axes: x east, y up, z south
+}
 const model=make777();planeScene.add(model);
 let renderer=null,trackOrigin=null,trackLine=null,trackFull=null,curtain=null,planeAt=null;
 map.on('load',()=>map.addLayer({id:'three',type:'custom',renderingMode:'3d',
@@ -335,7 +367,7 @@ function estBank(pts){
 }
 
 async function useLeg(i){
-  pts=legs[i];estBank(pts);approach();pause();await ready;
+  sunAt=-1e9;pts=legs[i];estBank(pts);approach();pause();await ready;
   buildTrack();
   const b=new maplibregl.LngLatBounds();pts.forEach(p=>b.extend([p.lon,p.lat]));
   if($('view').value==='free'||$('view').value==='top')map.fitBounds(b,{padding:40,pitch:50,duration:0});
@@ -393,7 +425,7 @@ function setT(tt){
   model.scale.setScalar(Math.max(1,mpp*60/77));
   if(trackLine&&s.i!==lastI){lastI=s.i;trackLine.geometry.setDrawRange(0,s.i+1);curtain.geometry.setDrawRange(0,6*s.i)}
   map.triggerRepaint();
-  $('seek').value=t;readout(s);drawCursor();
+  $('seek').value=t;readout(s);drawCursor();applySun(s);
 }
 function frame(now){
   if(!playing)return;
