@@ -1,8 +1,7 @@
 name: Publish map
+# Publishes only when started by hand (after the owner says go) or by the flight-history job when it
+# adds new flights. Pushes alone no longer publish, so site changes can be batched.
 on:
-  push:
-    branches: [main]
-    paths: [index.html, replay.html, replay3d.html, "flights/**", "options/**", "sounds/**", .github/workflows/pages.yml]
   workflow_dispatch:
 permissions:
   contents: read
