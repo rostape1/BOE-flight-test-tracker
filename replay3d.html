@@ -89,14 +89,19 @@ map.on('zoom',()=>{if(typeof planeAt!=='undefined'&&planeAt){const mpp=40075016.
 // ---- a simple 777-9, built from basic shapes (metres; x = right wing, y = up, nose toward -z) ----
 function make777(){
   const g=new THREE.Group(),M=c=>new THREE.MeshLambertMaterial({color:c,side:THREE.DoubleSide});
-  const white=M(0xf3f5f9),blue=M(0x0039a6),sky=M(0x5fa8ff),grey=M(0xbac4d2),dark=M(0x1d2430);
+  const white=M(0xf3f5f9),blue=M(0x12398f),sky=M(0x48c0ee),finc=M(0x1f8fd6),grey=M(0xd3d9e2),dark=M(0x1d2430);
   const add=(geo,mat,[x,y,z]=[0,0,0],rot)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);if(rot)m.rotation.set(...rot);g.add(m);return m};
   const R=3.1;
   add(new THREE.CylinderGeometry(R,R,58,28),white,[0,0,-2],[Math.PI/2,0,0]);                 // fuselage
   add(new THREE.SphereGeometry(R,28,16).scale(1,1,2.3),white,[0,0,-31]);                   // nose
   add(new THREE.CylinderGeometry(R*.3,R,13,28),white,[0,.9,33.5],[Math.PI/2+.07,0,0]);       // tail cone
   add(new THREE.SphereGeometry(R*1.003,28,16,0,Math.PI*2,Math.PI*.38,Math.PI*.24).scale(1,1,2.3),dark,[0,0,-31]); // cockpit windows band
-  for(const s of[-1,1])add(new THREE.BoxGeometry(.12,.7,56),sky,[s*R*.97,.8,-2]);            // cheatline
+  // house colours (from a photo, no logo or lettering): dark blue lower body below a thin light-blue line
+  const B=100*DEG;                                                                            // blue reaches 100 deg up from the belly
+  add(new THREE.CylinderGeometry(R*1.004,R*1.004,58,28,1,true,-B,2*B),blue,[0,0,-2],[Math.PI/2,0,0]);
+  add(new THREE.CylinderGeometry(R*.3*1.004,R*1.004,13,28,1,true,-B,2*B),blue,[0,.9,33.5],[Math.PI/2+.07,0,0]);
+  add(new THREE.SphereGeometry(R*1.002,28,16,0,Math.PI*2,Math.PI-B,B).scale(1,1,2.3),blue,[0,0,-31]);
+  for(const s of[-1,1])add(new THREE.BoxGeometry(.12,.35,56),sky,[s*R*1.0,-R*Math.cos(B),-2]); // cheatline
   // wings: swept about 33 degrees, low on the body, a little dihedral; the 777X's folding tips hinge
   // at 32.4 m from the centre line: flat in flight, folded up on the ground
   const slab=(pts,s)=>new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x,z])=>new THREE.Vector2(s*x,z))),{depth:.9,bevelEnabled:false}).rotateX(Math.PI/2);
@@ -105,7 +110,7 @@ function make777(){
     const w=new THREE.Group();w.position.set(0,-R*.45,0);w.rotation.z=s*6*DEG;g.add(w);
     w.add(new THREE.Mesh(slab([[0,-7],[32.4,14.06],[32.4,17.56],[0,10]],s),grey));
     const hinge=new THREE.Group();hinge.position.x=s*32.4;w.add(hinge);
-    hinge.add(new THREE.Mesh(slab([[0,14.06],[3.5,17.3],[3.5,18.5],[0,17.56]],s),sky));
+    hinge.add(new THREE.Mesh(slab([[0,14.06],[3.5,17.3],[3.5,18.5],[0,17.56]],s),grey));
     hinge.userData.side=s;g.userData.tips.push(hinge);
   }
   for(const s of[-1,1]){                                                                    // GE9X engines
@@ -117,7 +122,7 @@ function make777(){
     add(new THREE.ExtrudeGeometry(sh,{depth:.5,bevelEnabled:false}).rotateX(Math.PI/2),grey,[0,1.6,0])};
   tail(1);tail(-1);
   const fin=new THREE.Shape([[27,0],[36,15.5],[39.5,15.5],[39.5,0]].map(([z,y])=>new THREE.Vector2(z,y)));
-  add(new THREE.ExtrudeGeometry(fin,{depth:.6,bevelEnabled:false}).rotateY(-Math.PI/2).translate(.3,0,0),blue,[0,R*.8,0]);
+  add(new THREE.ExtrudeGeometry(fin,{depth:.6,bevelEnabled:false}).rotateY(-Math.PI/2).translate(.3,0,0),finc,[0,R*.8,0]);
   g.rotation.order='YXZ';
   return g;
 }
