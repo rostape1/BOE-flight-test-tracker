@@ -8,6 +8,10 @@ permissions:
   contents: read
   pages: write
   id-token: write
+# one publish at a time: a second push waits for the first instead of failing
+concurrency:
+  group: pages
+  cancel-in-progress: false
 jobs:
   deploy:
     runs-on: ubuntu-latest
