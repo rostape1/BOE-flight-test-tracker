@@ -60,6 +60,7 @@ canvas{width:100%;height:90px;display:block;cursor:crosshair;touch-action:none}
     <label>Speed <select id="speed"><option>10</option><option>30</option><option selected>60</option><option>120</option><option>300</option></select>×</label>
     <label>View <select id="view"><option value="chase" selected>Chase</option><option value="side">Side</option><option value="top">Above</option><option value="free">Free</option></select></label>
     <button id="voice" aria-pressed="false" title="Spoken alerts (approximate): bank angle past 40°, and height callouts on the final approach. Synthesized voice, typical airliner settings; the 777X's own settings are not public.">🔇 Alerts</button>
+    <button id="share" title="Share a link that opens this flight at this moment, in this view">🔗 Share</button>
   </div>
   <div class="read" id="read"><span id="msg">Choose a flight above, or open a track file.</span></div>
   <div id="atc" style="font:12px var(--mono);color:var(--dim)"></div>
@@ -273,6 +274,17 @@ async function useLeg(i){
   const s=$('seek');s.min=pts[0].t;s.max=pts.at(-1).t;s.disabled=false;$('play').disabled=false;
   const first=pts.findIndex(p=>!p.gnd);
   setT(first>2?pts[first-2].t:pts[0].t);
+  // a shared link can start at a moment (t=12:45:30, Seattle time), in a view and at a speed
+  const q=new URLSearchParams(location.search),qt=q.get('t'),m=qt&&qt.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if(m){const want=+m[1]*3600+ +m[2]*60+ +(m[3]||0),[h,mi,se]=hms(pts[0].t).split(':').map(Number);
+    setT(pts[0].t+((want-(h*3600+mi*60+se))%86400+86400)%86400)}
+  if([...$('speed').options].some(o=>o.value===q.get('speed')))$('speed').value=q.get('speed');
+  if([...$('view').options].some(o=>o.value===q.get('view'))&&q.get('view')!==$('view').value){$('view').value=q.get('view');$('view').onchange()}
+  // and from a camera angle: cam=angle,elevation,distance (follow views) or map=lon,lat,zoom,bearing,pitch (free)
+  const nums=k=>(q.get(k)||'').split(',').map(Number),c=nums('cam'),mv=nums('map');
+  if(c.length===3&&c.every(Number.isFinite)){Object.assign(cam,{ang:c[0],elev:c[1],dist:c[2]});setT(t)}
+  if($('view').value==='free'&&mv.length===5&&mv.every(Number.isFinite))
+    map.jumpTo({center:[mv[0],mv[1]],zoom:mv[2],bearing:mv[3],pitch:mv[4]});
   drawProfile();
   atcInfo();
   $('to2d').href='replay.html'+location.search;
@@ -327,6 +339,18 @@ document.addEventListener('keydown',e=>{if(e.code==='Space'&&pts.length&&e.targe
 
 // ---- readout ------------------------------------------------------------------------------
 const TZ='America/Los_Angeles';
+const hms=tt=>new Date(tt*1000).toLocaleTimeString('en-GB',{timeZone:TZ,hour12:false});   // "12:45:30"
+$('share').onclick=async()=>{
+  if(!pts.length)return;
+  const q=new URLSearchParams(location.search);q.set('t',hms(t));q.set('view',$('view').value);q.set('speed',$('speed').value);q.delete('v');q.delete('cam');q.delete('map');
+  const v=$('view').value;
+  if(v==='chase'||v==='side')q.set('cam',[cam.ang,cam.elev,cam.dist].map(Math.round).join(','));
+  if(v==='free'){const c=map.getCenter();q.set('map',[c.lng.toFixed(5),c.lat.toFixed(5),map.getZoom().toFixed(2),map.getBearing().toFixed(1),map.getPitch().toFixed(1)].join(','))}
+  const url=location.origin+location.pathname+'?'+q.toString().replace(/%3A/g,':').replace(/%2C/g,',');
+  const a=$('alert'),show=m=>{a.textContent=m;a.hidden=false;clearTimeout(alertTimer);alertTimer=setTimeout(()=>a.hidden=true,2500)};
+  try{if(navigator.share){await navigator.share({title:document.title,url});return}
+    await navigator.clipboard.writeText(url);show('LINK COPIED')}catch(e){if(e.name!=='AbortError')prompt('Copy this link:',url)}
+};
 const AIR={B778:'777-8',B779:'777-9',B37M:'737 MAX 7',B38M:'737 MAX 8',B39M:'737 MAX 9',B3XM:'737 MAX 10',B788:'787-8',B789:'787-9',B78X:'787-10',B748:'747-8'};
 function clock(ts){return new Date(ts*1000).toLocaleTimeString('en-US',{timeZone:TZ,hour:'numeric',minute:'2-digit'})}
 function dur(s){s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?h+' h ':'')+m+' min'}
@@ -449,7 +473,7 @@ addEventListener('resize',()=>pts.length&&drawProfile());
   $('flight').onchange=e=>{if(!e.target.value)return;history.replaceState(null,'','?f='+encodeURIComponent(e.target.value));loadUrl('flights/'+e.target.value)};
   const sel=$('flight');
   const pick=want||(sel.options.length>1?sel.options[1].value:'');
-  if(pick&&/^[\w.-]+$/.test(pick)){sel.value=pick;history.replaceState(null,'','?f='+encodeURIComponent(pick));loadUrl('flights/'+pick)}
+  if(pick&&/^[\w.-]+$/.test(pick)){sel.value=pick;if(new URLSearchParams(location.search).get('f')!==pick)history.replaceState(null,'','?f='+encodeURIComponent(pick));loadUrl('flights/'+pick)}
 })();
 </script>
 </body>
