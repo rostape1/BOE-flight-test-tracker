@@ -205,12 +205,22 @@ def main(flight, plane_json, out):
     fs = max(12, img.size[0] // 90)                         # text size that reads at arm's length
     font = ImageFont.load_default(size=fs)
     sx, sy = img.size[0] / (x1 - x0), img.size[1] / (y1 - y0)
-    dr.line([((x - x0) * sx, (y - y0) * sy) for x, y in zip(xs, ys)], fill=(14, 31, 61), width=max(2, img.size[0] // 700))
+    # ground track: smoothed (Chaikin), drawn at 4x and scaled down so it is anti-aliased
+    line = [((x - x0) * sx, (y - y0) * sy) for x, y in zip(xs, ys)]
+    for _ in range(2):
+        line = [line[0]] + [q for a, b in zip(line, line[1:]) for q in ((.75 * a[0] + .25 * b[0], .75 * a[1] + .25 * b[1]),
+                                                                       (.25 * a[0] + .75 * b[0], .25 * a[1] + .75 * b[1]))] + [line[-1]]
+    S = 4
+    over = Image.new("L", (img.size[0] * S, img.size[1] * S), 0)
+    ImageDraw.Draw(over).line([(u * S, v * S) for u, v in line], fill=255, width=max(2, img.size[0] // 700) * S, joint="curve")
+    over = over.resize(img.size, Image.LANCZOS)
+    img.paste(Image.new("RGB", img.size, (14, 31, 61)), (0, 0), over)
+    dr = ImageDraw.Draw(img)
     dr.text((8, img.size[1] - 16), "Map (c) OpenStreetMap contributors. Track data adsb.lol (ODbL).", fill=(60, 70, 90), font=font)
     # key for the trail colours
     col = int(fs * 4.2)
     # put the keys in the corner the flight path crosses least
-    bw, bh = col * 5 + fs * 2, fs * 12
+    bw, bh = col * 5 + fs * 4, fs * 15
     track_px = [((x - x0) * sx, (y - y0) * sy) for x, y in zip(xs, ys)]
     corners = [(fs, fs), (img.size[0] - bw, fs), (fs, img.size[1] - bh), (img.size[0] - bw, img.size[1] - bh - fs * 2)]
     kx, ky = min(corners, key=lambda c: sum(c[0] - fs <= u <= c[0] + bw and c[1] - fs <= v <= c[1] + bh for u, v in track_px))
@@ -232,9 +242,20 @@ def main(flight, plane_json, out):
         dr.ellipse((cx_ - r, cy_ - r, cx_ + r, cy_ + r), fill=(196, 80, 27), outline=(255, 255, 255), width=2)
         dr.text((cx_, cy_), str(n), fill=(255, 255, 255), font=font, anchor="mm")
     ky2 = ky + fs * 4
-    dr.rectangle((kx - fs // 2, ky2 - fs // 2, kx + col * 5 + fs, ky2 + int(fs * 1.3) * len(hl) + fs // 2), fill=(255, 255, 255))
-    for n, (a, b, k) in enumerate(hl, 1):
-        dr.text((kx, ky2 + int(fs * 1.3) * (n - 1)), "%d  %s, %s (slow motion)" % (n, k, dt_local(a)), fill=(14, 31, 61), font=font)
+    air = [p for p in pts if not p["gnd"]] or pts
+    mins = round((air[-1]["t"] - air[0]["t"]) / 60)
+    import datetime as _dt
+    from zoneinfo import ZoneInfo
+    day = _dt.datetime.fromtimestamp(air[0]["t"], ZoneInfo("America/Los_Angeles")).strftime("%a %b %-d")
+    cs = next((x["flight"].strip() for e in d["trace"] if len(e) > 8 and isinstance(e[8], dict) for x in [e[8]] if x.get("flight")), "")
+    title = ["%s  %s  %s" % (cs, d.get("r") or "", {"B779": "777-9", "B778": "777-8"}.get(d.get("t"), d.get("t") or "")),
+             "%s, %s to %s · %d h %02d min flying" % (day, dt_local(air[0]["t"]), dt_local(air[-1]["t"]), mins // 60, mins % 60)]
+    lines = title + [""] + ["%d  %s, %s (slow motion)" % (n, k, dt_local(a)) for n, (a, b, k) in enumerate(hl, 1)]
+    lh = int(fs * 1.3)
+    wmax = max([col * 5] + [dr.textlength(t, font=font) * 1.15 for t in lines])
+    dr.rectangle((kx - fs // 2, ky2 - fs // 2, kx + wmax + fs // 2, ky2 + lh * len(lines) + fs // 2), fill=(255, 255, 255))
+    for n, t in enumerate(lines):
+        dr.text((kx, ky2 + lh * n), t, fill=(14, 31, 61), font=ImageFont.load_default(size=int(fs * 1.15)) if n == 0 else font)
     tex = os.path.join(work, "map.jpg")
     img.save(tex, quality=88)
 
