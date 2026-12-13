@@ -8,7 +8,7 @@ whole flight in about a minute. Altitude is exaggerated so climbs and descents a
 (plane.json: the 777-9 model's meshes, exported from replay3d.html; see scripts/export_plane.mjs)
 Needs: pip install usd-core pillow
 """
-import gzip, io, json, math, os, sys, urllib.request
+import gzip, io, json, math, os, shutil, sys, tempfile, urllib.request
 from PIL import Image, ImageDraw, ImageFont
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade, UsdUtils, Vt
 
@@ -194,7 +194,7 @@ def main(flight, plane_json, out):
     xs, ys = zip(*[merc(p["lat"], p["lon"]) for p in pts])
     pad = 0.08 * max(max(xs) - min(xs), max(ys) - min(ys))
     x0, x1, y0, y1 = min(xs) - pad, max(xs) + pad, min(ys) - pad, max(ys) + pad
-    work = os.path.dirname(os.path.abspath(out))
+    work = tempfile.mkdtemp(prefix="diorama-")          # map.jpg and diorama.usdc live here until packaged
     img, zoom = map_texture(x0, y0, x1, y1, None)
     scale = BASE_M / max(x1 - x0, y1 - y0)                 # metres of diorama per mercator unit
     W, H = (x1 - x0) * scale, (y1 - y0) * scale
@@ -363,7 +363,10 @@ def main(flight, plane_json, out):
         mesh(stage, "/Root/Plane/Model/Part%d" % i, pos, nrm, g["idx"], material(stage, "/Root/Looks/Plane%d" % i, color=rgb, rough=0.45))
 
     stage.GetRootLayer().Save()
-    ok = UsdUtils.CreateNewARKitUsdzPackage(usdc, out)
+    ok = UsdUtils.CreateNewARKitUsdzPackage(usdc, os.path.abspath(out))
+    shutil.rmtree(work, ignore_errors=True)
+    if not ok:
+        raise RuntimeError("could not package " + out)
     print("map zoom %d, %d points, %s: %s (%.0f KB)" % (zoom, len(pts), "ok" if ok else "FAILED", out, os.path.getsize(out) / 1e3))
     try:
         from pxr.UsdUtils.complianceChecker import ComplianceChecker

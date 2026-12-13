@@ -23,6 +23,15 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/fetch_flights.py ${{ inputs.date }}
+      - name: Build AR dioramas
+        # a diorama problem must never stop new flights from being saved
+        continue-on-error: true
+        timeout-minutes: 30
+        run: |
+          pip install -q usd-core pillow
+          (cd scripts && npm i -q --no-save --no-package-lock three@0.187.0 && node export_plane.mjs)
+          python3 scripts/build_dioramas.py scripts/plane.json
+          rm -rf scripts/plane.json scripts/node_modules
       - name: Save and publish
         env:
           GH_TOKEN: ${{ github.token }}
