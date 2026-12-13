@@ -370,7 +370,7 @@ addEventListener('resize',()=>pts.length&&drawProfile());
   $('flight').onchange=e=>{if(!e.target.value)return;history.replaceState(null,'','?f='+encodeURIComponent(e.target.value));loadUrl('flights/'+e.target.value)};
   const sel=$('flight');
   const pick=want||(sel.options.length>1?sel.options[1].value:'');
-  if(pick&&/^[\w.-]+$/.test(pick)){sel.value=pick;loadUrl('flights/'+pick)}
+  if(pick&&/^[\w.-]+$/.test(pick)){sel.value=pick;history.replaceState(null,'','?f='+encodeURIComponent(pick));loadUrl('flights/'+pick)}
 })();
 </script>
 </body>
