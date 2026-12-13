@@ -18,8 +18,8 @@ INDEX = os.path.join(FLIGHTS, "index.json")
 CALLSIGN = re.compile(r"^BOE0*([1-4])$")
 TZ = ZoneInfo("America/Los_Angeles")
 LOOKBACK_DAYS = 7
-GAP_S = 1800          # no position for this long = a new flight...
-LOW_FT = 3000         # ...but only if the plane was below this (or on the ground) at the gap
+GAP_S = 1800          # no position for this long, seen on the ground at either side = a new flight
+LONG_GAP_S = 3 * 3600  # or no position at all for this long
 NAMES = {"B778": "777-8", "B779": "777-9", "B37M": "737 MAX 7", "B38M": "737 MAX 8", "B39M": "737 MAX 9",
          "B3XM": "737 MAX 10", "B788": "787-8", "B789": "787-9", "B78X": "787-10", "B748": "747-8"}
 
@@ -97,12 +97,14 @@ def traces(fileobj):
 def boe_flights(d):
     """Splits one aircraft's day into flights and keeps those flown under a BOE001-BOE004 callsign."""
     ts = d["timestamp"]
-    low = lambda e: e[3] == "ground" or e[3] is None or e[3] < LOW_FT
+    gnd = lambda e: e[3] == "ground"
     legs, cur, last_t = [], [], None
     for e in d["trace"]:
         t = ts + e[0]
-        # a gap high up is just a stretch out of receiver range; only split where it was low or on the ground
-        if cur and ((len(e) > 6 and e[6] & 2) or t - last_t > GAP_S) and (low(cur[-1]) or low(e)):
+        # gaps are usually stretches out of receiver range (low passes at Moses Lake, say): one outing
+        # is only split where the plane is seen on the ground at the gap, or after a very long gap
+        gap = t - last_t if cur else 0
+        if cur and (((len(e) > 6 and e[6] & 2) or gap > GAP_S) and (gnd(cur[-1]) or gnd(e)) or gap > LONG_GAP_S):
             legs.append(cur)
             cur = []
         cur.append(e)
