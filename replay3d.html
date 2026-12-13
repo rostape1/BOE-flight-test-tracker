@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>3D flight replay · Boeing test flights</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.6.0/maplibre-gl.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.24.0/maplibre-gl.min.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -61,7 +61,7 @@ canvas{width:100%;height:90px;display:block;cursor:crosshair;touch-action:none}
   <div class="read" id="read"><span id="msg">Choose a flight above, or open a track file.</span></div>
   <canvas id="prof" aria-label="Altitude profile: tap to jump"></canvas>
 </section>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.6.0/maplibre-gl.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.24.0/maplibre-gl.min.js"></script>
 <script type="module">
 import * as THREE from 'https://cdnjs.cloudflare.com/ajax/libs/three.js/0.187.0/three.module.min.js';
 const $=id=>document.getElementById(id);
@@ -95,11 +95,17 @@ function make777(){
   add(new THREE.CylinderGeometry(R*.3,R,13,28),white,[0,.9,33.5],[Math.PI/2+.07,0,0]);       // tail cone
   add(new THREE.SphereGeometry(R*1.003,28,16,0,Math.PI*2,Math.PI*.38,Math.PI*.24).scale(1,1,2.3),dark,[0,0,-31]); // cockpit windows band
   for(const s of[-1,1])add(new THREE.BoxGeometry(.12,.7,56),sky,[s*R*.97,.8,-2]);            // cheatline
-  // wings: swept about 33 degrees, low on the body, a little dihedral, raked tips
-  const wing=s=>{const sh=new THREE.Shape([[0,-7],[30,12.5],[35.9,17],[35.9,18.6],[30,17],[0,10]].map(([x,z])=>new THREE.Vector2(s*x,z)));
-    const geo=new THREE.ExtrudeGeometry(sh,{depth:.9,bevelEnabled:false}).rotateX(Math.PI/2);
-    const m=add(geo,grey,[0,-R*.45,0]);m.rotation.z=s*6*DEG;return m};
-  wing(1);wing(-1);
+  // wings: swept about 33 degrees, low on the body, a little dihedral; the 777X's folding tips hinge
+  // at 32.4 m from the centre line: flat in flight, folded up on the ground
+  const slab=(pts,s)=>new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x,z])=>new THREE.Vector2(s*x,z))),{depth:.9,bevelEnabled:false}).rotateX(Math.PI/2);
+  g.userData.tips=[];
+  for(const s of[-1,1]){
+    const w=new THREE.Group();w.position.set(0,-R*.45,0);w.rotation.z=s*6*DEG;g.add(w);
+    w.add(new THREE.Mesh(slab([[0,-7],[32.4,14.06],[32.4,17.56],[0,10]],s),grey));
+    const hinge=new THREE.Group();hinge.position.x=s*32.4;w.add(hinge);
+    hinge.add(new THREE.Mesh(slab([[0,14.06],[3.5,17.3],[3.5,18.5],[0,17.56]],s),sky));
+    hinge.userData.side=s;g.userData.tips.push(hinge);
+  }
   for(const s of[-1,1]){                                                                    // GE9X engines
     add(new THREE.CylinderGeometry(2.5,2.1,8,28),white,[s*10.5,-R*.45-2.9,-5],[Math.PI/2,0,0]);
     add(new THREE.CircleGeometry(2.3,28),dark,[s*10.5,-R*.45-2.9,-9.05],[0,Math.PI,0]);
@@ -162,6 +168,7 @@ function aim(s,ll,alt){
   // follow camera: orbits the plane at cam.ang degrees from its nose, cam.elev degrees up, cam.dist metres away
   const d=cam.dist*Math.cos(cam.elev*DEG);
   from=offset(ll,trk+cam.ang,d);fa=alt+cam.dist*Math.sin(cam.elev*DEG);
+  fa=Math.max(fa,(map.queryTerrainElevation?.(from)||0)+30);   // keep the camera above the ground
   try{map.jumpTo(map.calculateCameraOptionsFromTo(from,fa,ll,alt))}catch(e){}
 }
 const cam={ang:180,elev:12,dist:270};
@@ -269,6 +276,7 @@ function setT(tt){
   const bank=s.roll!=null?-s.roll*DEG:-Math.max(-35*DEG,Math.min(35*DEG,Math.atan(v*turn/9.81)));
   const pitch=s.gnd?0:Math.max(-12*DEG,Math.min(18*DEG,Math.atan(((s.vr||0)*FT/60)/v)+2*DEG));
   model.rotation.set(pitch,-(s.trk||0)*DEG,bank);
+  for(const h of model.userData.tips)h.rotation.z=h.userData.side*(s.gnd?80:0)*DEG;
   let alt=s.gnd?(map.queryTerrainElevation?.(ll)||0)+2:(s.alt||0)*FT;
   planeAt={ll,alt};
   aim(s,ll,alt);
