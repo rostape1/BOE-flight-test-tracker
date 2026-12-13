@@ -149,8 +149,6 @@ function make777(){
     x.fillStyle='rgba(120,190,245,.55)';
     for(let yy=10;yy<H;yy+=26)for(let xx=(yy/26%2)*13;xx<W;xx+=26){const f=Math.min(1,Math.max(0,(xx/W*.6+yy/H*.6)));
       x.beginPath();x.arc(xx,yy,3+8*f,0,7);x.fill()}
-    x.strokeStyle='rgba(110,215,250,.92)';x.lineWidth=58;x.lineCap='round';
-    x.beginPath();x.moveTo(.18*W,.98*H);x.bezierCurveTo(.30*W,.55*H,.55*W,.30*H,.95*W,.16*H);x.stroke();
     const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;
     tex.repeat.set(1/(38.9-26.6),1/15.5);tex.offset.set(-26.6/(38.9-26.6),0);
     finMat=new THREE.MeshLambertMaterial({map:tex,side:THREE.DoubleSide});
@@ -162,7 +160,16 @@ function make777(){
     x.fillText('777-9',256,66);
     const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;
     const mat=new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false});
-    for(const sd of[-1,1])add(new THREE.PlaneGeometry(8.4,2.1).rotateY(sd*Math.PI/2),mat,[sd*.32,R*.8+4.3,33.8]).userData.noAR=true;
+    // a big light-blue 9 behind the name, as on the real tail (plain bold type)
+    const c9=document.createElement('canvas');c9.width=320;c9.height=512;const y9=c9.getContext('2d');
+    y9.fillStyle='rgba(110,215,250,.92)';y9.font='900 560px system-ui,Helvetica,Arial,sans-serif';y9.textAlign='center';y9.textBaseline='middle';
+    y9.fillText('9',160,270);
+    const t9=new THREE.CanvasTexture(c9);t9.colorSpace=THREE.SRGBColorSpace;
+    const m9=new THREE.MeshBasicMaterial({map:t9,transparent:true,depthWrite:false});
+    for(const sd of[-1,1]){
+      add(new THREE.PlaneGeometry(5.2,8.3).rotateY(sd*Math.PI/2),m9,[sd*.315,R*.8+8.4,35.9]).userData.noAR=true;
+      const n=add(new THREE.PlaneGeometry(8.4,2.1).rotateY(sd*Math.PI/2),mat,[sd*.325,R*.8+4.3,33.8]);n.userData.noAR=true;n.renderOrder=2;
+    }
   }
   // landing gear (shown near the ground by the replay): two 6-wheel main bogies and a 2-wheel nose gear
   const gear=new THREE.Group();gear.name='gear';g.add(gear);g.userData.gear=gear;
