@@ -107,9 +107,11 @@ function open(d){
       cs:(x.flight||'').trim()});
   }
   if(all.length<2)return msg('Not enough positions in that file.');
-  // split into flights: new-leg flag, or a gap of 30+ min
+  // split into flights where the plane was seen on the ground at a gap (gaps high up, or low passes
+  // out of receiver range, belong to the same outing), or after 3+ hours with no position at all
   legs=[];let cur=[];
-  all.forEach((p,i)=>{if(i&&(p.leg||p.t-all[i-1].t>1800)&&cur.length){legs.push(cur);cur=[]}cur.push(p)});
+  all.forEach((p,i)=>{if(i&&cur.length){const q=all[i-1],gap=p.t-q.t;
+    if(((p.leg||gap>1800)&&(p.gnd||q.gnd))||gap>3*3600){legs.push(cur);cur=[]}}cur.push(p)});
   legs.push(cur);
   legs=legs.filter(l=>l.length>5);
   const air=l=>l.filter(p=>!p.gnd).length;
