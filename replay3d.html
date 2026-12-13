@@ -250,8 +250,21 @@ function open(d){
 }
 $('leg').onchange=e=>useLeg(+e.target.value);
 
+// estimated bank (degrees, + = right) at each point, from the turn rate over about 10 s and the speed:
+// tan(bank) = speed x turn rate / g. Real roll is rarely broadcast; when it is, it is used instead.
+function estBank(pts){
+  const W=5;let lo=0,hi=0;
+  pts.forEach((p,i)=>{
+    p.eb=null;if(p.gnd||!p.gs)return;
+    while(pts[lo].t<p.t-W)lo++;while(hi<pts.length-1&&pts[hi+1].t<=p.t+W)hi++;
+    const span=pts[hi].t-pts[lo].t;if(hi-lo<1||span<6)return;
+    let dh=0;for(let k=lo;k<hi;k++){const a=pts[k].trk,b=pts[k+1].trk;if(a!=null&&b!=null)dh+=((b-a+540)%360)-180}
+    const v=p.gs*0.5144;p.eb=Math.max(-85,Math.min(85,Math.atan(v*dh*DEG/span/9.81)/DEG));
+  });
+}
+
 async function useLeg(i){
-  pts=legs[i];pause();await ready;
+  pts=legs[i];estBank(pts);pause();await ready;
   buildTrack();
   const b=new maplibregl.LngLatBounds();pts.forEach(p=>b.extend([p.lon,p.lat]));
   if($('view').value==='free'||$('view').value==='top')map.fitBounds(b,{padding:40,pitch:50,duration:0});
@@ -275,17 +288,15 @@ function stateAt(tt){
   const i=idxAt(tt),a=pts[i],b=pts[Math.min(i+1,pts.length-1)];
   const f=b.t>a.t&&b.t-a.t<120?Math.min(1,Math.max(0,(tt-a.t)/(b.t-a.t))):0;
   return {i,lat:lerp(a.lat,b.lat,f),lon:lerp(a.lon,b.lon,f),alt:lerp(a.alt,b.alt,f),gnd:f<.5?a.gnd:b.gnd,gs:lerp(a.gs,b.gs,f),
-    trk:angLerp(a.trk,b.trk,f),vr:f<.5?a.vr:b.vr,ias:f<.5?a.ias:b.ias,roll:f<.5?a.roll:b.roll};
+    trk:angLerp(a.trk,b.trk,f),vr:f<.5?a.vr:b.vr,ias:f<.5?a.ias:b.ias,roll:f<.5?a.roll:b.roll,eb:lerp(a.eb,b.eb,f)};
 }
 let lastI=-1;
 function setT(tt){
   t=Math.max(pts[0].t,Math.min(pts.at(-1).t,tt));
   const s=stateAt(t),ll=[s.lon,s.lat];
-  // attitude: nose up/down from climb rate, bank from how fast the heading is turning (an estimate)
-  const p0=stateAt(t-8),p1=stateAt(t+8);
-  const turn=(((p1.trk??0)-(p0.trk??0)+540)%360-180)/16*DEG;
+  // attitude: nose up/down from climb rate; bank from the broadcast roll, else the estimate (estBank)
   const v=Math.max(30,(s.gs||0)*0.5144);
-  const bank=s.roll!=null?-s.roll*DEG:-Math.max(-35*DEG,Math.min(35*DEG,Math.atan(v*turn/9.81)));
+  const bank=s.gnd?0:-(s.roll??s.eb??0)*DEG;
   const pitch=s.gnd?0:Math.max(-12*DEG,Math.min(18*DEG,Math.atan(((s.vr||0)*FT/60)/v)+2*DEG));
   model.rotation.set(pitch,-(s.trk||0)*DEG,bank);
   for(const h of model.userData.tips)h.rotation.z=h.userData.side*(s.gnd?80:0)*DEG;
@@ -326,7 +337,8 @@ function readout(s){
     ['FLOWN',dur(t-pts[0].t)],['ALT',s.gnd?'Ground':n(s.alt)+' ft'],['SPD',n(s.gs)+' kt'],
     ['V/S',s.vr==null?'—':(s.vr>0?'+':'')+n(s.vr)+' ft/min'],['HDG',s.trk==null?'—':String(Math.round(s.trk)%360).padStart(3,'0')+'°']];
   if(s.ias!=null)items.push(['IAS',n(s.ias)+' kt']);
-  if(s.roll!=null)items.push(['BANK',Math.abs(s.roll).toFixed(0)+'° '+(s.roll<0?'L':s.roll>0?'R':'')]);
+  const bk=s.gnd?null:s.roll??s.eb;
+  if(bk!=null)items.push(['BANK',Math.abs(bk).toFixed(0)+'°'+(Math.round(bk)<0?' L':Math.round(bk)>0?' R':'')+(s.roll==null?' <span class="k">est.</span>':'')]);
   $('read').innerHTML=(head.length?`<span><b>${head[0]}</b></span>`:'')+items.map(([k,v],i)=>`<span${i?'':' id="clock"'}>${k?`<span class="k">${k}</span>`:''}${v}</span>`).join('');
 }
 

@@ -340,7 +340,7 @@ def main(flight, plane_json, out):
         p0, p1 = at(tt - 8), at(tt + 8)
         turn = (((p1["trk"] - p0["trk"]) + 540) % 360 - 180) / 16 * DEG
         v = max(30, s["gs"] * 0.5144)
-        bank = -max(-35, min(35, math.degrees(math.atan(v * turn / 9.81))))
+        bank = -max(-85, min(85, math.degrees(math.atan(v * turn / 9.81))))
         pitch = 0 if s["gnd"] else max(-12, min(18, math.degrees(math.atan((s["vr"] * 0.3048 / 60) / v)) + 2))
         yaw = -s["trk"]
         if prev_yaw is not None:                  # keep the angle continuous so it never spins the long way round
