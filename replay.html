@@ -60,6 +60,7 @@ canvas{width:100%;height:90px;display:block;cursor:crosshair;touch-action:none}
     <label><input type="checkbox" id="follow" checked> Follow</label>
   </div>
   <div class="read" id="read"><span id="msg">Choose a flight above, or open a track file.</span></div>
+  <div id="atc" style="font:12px var(--mono);color:var(--dim)"></div>
   <canvas id="prof" aria-label="Altitude profile: tap to jump"></canvas>
 </section>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -138,6 +139,7 @@ function useLeg(i){
   const first=pts.findIndex(p=>!p.gnd);
   flownIdx=-1;setT(first>2?pts[first-2].t:pts[0].t);
   drawProfile();
+  atcInfo();
 }
 
 // ---- playback -----------------------------------------------------------------------------
@@ -189,6 +191,20 @@ function readout(s){
   if(s.ias!=null)items.push(['IAS',n(s.ias)+' kt']);
   if(s.roll!=null)items.push(['BANK',Math.abs(s.roll).toFixed(0)+'° '+(s.roll<0?'L':s.roll>0?'R':'')]);
   $('read').innerHTML=(head.length?`<span><b>${head[0]}</b></span>`:'')+items.map(([k,v],i)=>`<span${i?'':' id="clock"'}>${k?`<span class="k">${k}</span>`:''}${v}</span>`).join('');
+}
+
+// ---- ATC audio: which LiveATC archive slot covers the takeoff and landing at Boeing Field ----
+function atcInfo(){
+  const near=p=>Math.hypot(p.lat-47.53,(p.lon+122.302)*0.675)<0.05;   // within about 5 km of KBFI
+  const air=pts.filter(p=>!p.gnd);if(!air.length){$('atc').innerHTML='';return}
+  // start listening 5 minutes before the wheels leave / touch the runway; say how far into the 30-minute file that is
+  const slot=ts=>{const s0=ts-300,start=Math.floor(s0/1800)*1800,d=new Date(start*1000),off=Math.round(s0-start),
+      mm=String(Math.floor(off/60)).padStart(2,'0'),ss=String(off%60).padStart(2,'0');
+    return `${d.toLocaleDateString('en-US',{timeZone:'UTC',month:'short',day:'numeric'})} <b>${String(d.getUTCHours()).padStart(2,'0')}${String(d.getUTCMinutes()).padStart(2,'0')}Z</b> file, skip to <b>${mm}:${ss}</b> (wheels ${clock(ts)})`};
+  const items=[];
+  if(near(air[0]))items.push('Takeoff: '+slot(air[0].t));
+  if(near(air.at(-1)))items.push('Landing: '+slot(air.at(-1).t));
+  $('atc').innerHTML=items.length?`ATC audio (Boeing Field tower): ${items.join(' · ')} · open the <a href="https://www.liveatc.net/search/?icao=KBFI" target="_blank" rel="noopener">LiveATC KBFI page ↗</a>, choose Archive for "KBFI Ground/Tower" and pick that date and time. Listen for "Boeing" and the flight number. Recordings are kept for a limited time, and the feed is sometimes down.`:'';
 }
 
 // ---- altitude profile ---------------------------------------------------------------------
