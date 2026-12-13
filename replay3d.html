@@ -160,6 +160,18 @@ function make777(){
     x.fillText('777-9',256,66);
     const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;
     const mat=new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false});
+    // maker's name in white on the blue forward body (plain bold type), bent to follow the round fuselage
+    const cb=document.createElement('canvas');cb.width=1024;cb.height=192;const xb=cb.getContext('2d');
+    xb.fillStyle='#fff';xb.font='800 150px system-ui,Helvetica,Arial,sans-serif';xb.textAlign='center';xb.textBaseline='middle';
+    if('letterSpacing' in xb)xb.letterSpacing='14px';xb.fillText('BOEING',512,100);
+    const tb=new THREE.CanvasTexture(cb);tb.colorSpace=THREE.SRGBColorSpace;
+    const mb=new THREE.MeshBasicMaterial({map:tb,transparent:true,depthWrite:false,side:THREE.DoubleSide});
+    for(const sd of[-1,1]){
+      const pg=new THREE.PlaneGeometry(8,1.5,24,6),pa=pg.attributes.position;
+      for(let i=0;i<pa.count;i++){const u=pa.getX(i),y=pa.getY(i)-.35;
+        pa.setXYZ(i,sd*(Math.sqrt(R*R-y*y)+.03),y,-17-sd*u)}
+      pg.computeVertexNormals();const mm=new THREE.Mesh(pg,mb);mm.userData.noAR=true;mm.renderOrder=2;g.add(mm);
+    }
     // a big light-blue 9 behind the name, as on the real tail (plain bold type)
     const c9=document.createElement('canvas');c9.width=320;c9.height=512;const y9=c9.getContext('2d');
     y9.fillStyle='rgba(110,215,250,.92)';y9.font='900 560px system-ui,Helvetica,Arial,sans-serif';y9.textAlign='center';y9.textBaseline='middle';
