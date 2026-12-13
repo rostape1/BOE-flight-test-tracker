@@ -2,7 +2,7 @@ name: Publish map
 on:
   push:
     branches: [main]
-    paths: [index.html, replay.html, "flights/**", "options/**", .github/workflows/pages.yml]
+    paths: [index.html, replay.html, replay3d.html, "flights/**", "options/**", .github/workflows/pages.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,7 +16,7 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - run: mkdir site && cp index.html replay.html site/ && cp -r options flights site/
+      - run: mkdir site && cp index.html replay.html replay3d.html site/ && cp -r options flights site/
       - uses: actions/configure-pages@v5
         with:
           enablement: true
