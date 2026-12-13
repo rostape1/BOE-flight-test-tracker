@@ -26,6 +26,9 @@ label.file input{display:none}
 .panel{border-top:3px solid var(--blue);padding:10px 14px 12px;display:grid;gap:8px}
 .ctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 #alert{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:5;background:#b3261e;color:#fff;font:700 15px/1.2 "B612 Mono",monospace;padding:6px 12px;white-space:nowrap;border-radius:6px;letter-spacing:.05em;pointer-events:none}
+#events{display:flex;flex-wrap:wrap;gap:4px 6px;margin:6px 0 2px}
+#events button{font:12px var(--mono);border:1px solid var(--line);border-left:5px solid var(--c);background:#fff;color:var(--ink);border-radius:5px;padding:3px 7px;cursor:pointer}
+#events button:hover{background:#f2f6fc}
 #play{min-width:84px;background:var(--blue);color:#fff;border-color:var(--blue)}
 #seek{flex:1;min-width:160px;accent-color:var(--blue)}
 .ctl label{font:13px var(--mono);color:var(--dim);display:flex;gap:6px;align-items:center}
@@ -64,6 +67,7 @@ canvas{width:100%;height:90px;display:block;cursor:crosshair;touch-action:none}
   </div>
   <div class="read" id="read"><span id="msg">Choose a flight above, or open a track file.</span></div>
   <div id="atc" style="font:12px var(--mono);color:var(--dim)"></div>
+  <div id="events" aria-label="Moments in this flight: tap to jump"></div>
   <canvas id="prof" aria-label="Altitude profile: tap to jump"></canvas>
 </section>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.24.0/maplibre-gl.min.js"></script>
@@ -385,7 +389,7 @@ async function useLeg(i){
   if(c.length===3&&c.every(Number.isFinite)){Object.assign(cam,{ang:c[0],elev:c[1],dist:c[2]});setT(t)}
   if($('view').value==='free'&&mv.length===5&&mv.every(Number.isFinite))
     map.jumpTo({center:[mv[0],mv[1]],zoom:mv[2],bearing:mv[3],pitch:mv[4]});
-  drawProfile();
+  findEvents();drawProfile();
   atcInfo();
   $('to2d').href='replay.html'+location.search;
   // an AR diorama of this flight, if one has been made (opens in AR Quick Look on iPhone/iPad/Vision Pro)
@@ -531,6 +535,44 @@ function atcInfo(){
 
 // ---- altitude profile ---------------------------------------------------------------------
 const cv=$('prof'),cx=cv.getContext('2d');let base=null,maxAlt=1;
+// ---- test manoeuvre finder: marks steep turns, steep climbs/descents, low passes and full circles ----
+const KIND={takeoff:['Takeoff','#2e7d32'],landing:['Landing','#2e7d32'],turn:['Steep turn','#c62828'],
+  descent:['Steep descent','#6a1b9a'],climb:['Steep climb','#1565c0'],low:['Low pass','#ef6c00'],circle:['Full circle','#00838f']};
+let EVENTS=[];
+function findEvents(){
+  const ev=[],air=pts.filter(p=>!p.gnd);if(!air.length)return EVENTS=[];
+  const up=air[0].t,down=pts.findLastIndex(p=>!p.gnd)<pts.length-1?air.at(-1).t:null;
+  if(pts[0].gnd)ev.push({t:up,k:'takeoff',v:0,txt:''});
+  if(down)ev.push({t:down,k:'landing',v:0,txt:''});
+  // stretches where a value stays past a limit (gaps up to 20 s allowed); one event at the peak
+  const runs=(test,val,min,k,fmt)=>{let cur=null;
+    const end=()=>{if(cur&&cur.t1-cur.t0>=min)ev.push({t:cur.pk.t,k,v:Math.abs(val(cur.pk)),txt:fmt(cur.pk)});cur=null};
+    for(const p of air){if(!test(p)){if(cur&&p.t-cur.t1>20)end();continue}
+      if(!cur)cur={t0:p.t,t1:p.t,pk:p};cur.t1=p.t;if(Math.abs(val(p))>Math.abs(val(cur.pk)))cur.pk=p}
+    end()};
+  runs(p=>Math.abs(p.eb||0)>=40,p=>p.eb||0,0,'turn',p=>Math.round(Math.abs(p.eb))+'° '+(p.eb<0?'L':'R'));
+  runs(p=>(p.vr||0)<=-6000,p=>p.vr,8,'descent',p=>Math.round(p.vr).toLocaleString('en-US')+' ft/min');
+  runs(p=>(p.vr||0)>=6000,p=>p.vr,8,'climb',p=>'+'+Math.round(p.vr).toLocaleString('en-US')+' ft/min');
+  // low passes / go-arounds: a low point away from takeoff and landing, followed by a climb
+  air.forEach((p,i)=>{
+    if(p.alt>3000||p.t-up<240||(down&&down-p.t<240))return;
+    const near=air.filter(q=>Math.abs(q.t-p.t)<=180);if(near.some(q=>q.alt<p.alt))return;
+    if(air.some(q=>q.t>p.t&&q.t-p.t<=240&&q.alt-p.alt>=800))ev.push({t:p.t,k:'low',v:3000-p.alt,txt:Math.round(p.alt/10)*10+' ft'});
+  });
+  // full circles: heading turns 330 degrees or more within 4 minutes
+  let j=0,turned=0;
+  for(let i=1;i<air.length;i++){turned+=((air[i].trk-air[i-1].trk+540)%360)-180;
+    while(air[i].t-air[j].t>240){turned-=((air[j+1].trk-air[j].trk+540)%360)-180;j++}
+    if(Math.abs(turned)>=330){ev.push({t:air[i].t,k:'circle',v:Math.abs(turned),txt:turned<0?'left':'right'});turned=0;j=i}}
+  // tidy: same kind within 2 min keeps the strongest; at most 6 of each kind (the strongest)
+  ev.sort((a,b)=>a.t-b.t);const out=[];
+  for(const e of ev){const o=out.find(x=>x.k===e.k&&Math.abs(x.t-e.t)<120);if(!o)out.push(e);else if(e.v>o.v)Object.assign(o,e)}
+  const keep=new Set();for(const k in KIND)out.filter(e=>e.k===k).sort((a,b)=>b.v-a.v).slice(0,6).forEach(e=>keep.add(e));
+  EVENTS=out.filter(e=>keep.has(e));
+  $('events').innerHTML=EVENTS.map((e,i)=>`<button style="--c:${KIND[e.k][1]}" data-t="${e.t}">${i+1} · ${clock(e.t)} ${KIND[e.k][0]}${e.txt?' '+e.txt:''}</button>`).join('');
+}
+$('events').onclick=e=>{const b=e.target.closest('button');if(b)setT(Number(b.dataset.t)-15)};
+
 function drawProfile(){
   const r=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;cv.width=w*r;cv.height=h*r;cx.setTransform(r,0,0,r,0,0);
   cx.clearRect(0,0,w,h);
@@ -543,6 +585,9 @@ function drawProfile(){
   cx.fillStyle='rgba(95,168,255,.35)';cx.fill();
   cx.beginPath();pts.forEach((p,i)=>i?cx.lineTo(X(p.t),Y(p.alt)):cx.moveTo(X(p.t),Y(p.alt)));cx.strokeStyle='#0039a6';cx.lineWidth=1.5;cx.stroke();cx.lineWidth=1;
   cx.fillStyle='#5b6b85';cx.fillText(clock(t0),2,h-2);const e=clock(t1);cx.fillText(e,w-cx.measureText(e).width-2,h-2);
+  cx.font='bold 10px "B612 Mono",monospace';cx.textAlign='center';
+  EVENTS.forEach((ev,i)=>{const x=X(ev.t);cx.fillStyle=KIND[ev.k][1];cx.beginPath();cx.arc(x,8,7,0,7);cx.fill();
+    cx.fillStyle='#fff';cx.fillText(String(i+1),x,11.5)});cx.textAlign='left';cx.font='11px "B612 Mono",monospace';
   base=cx.getImageData(0,0,cv.width,cv.height);drawCursor();
 }
 function drawCursor(){
