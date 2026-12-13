@@ -66,9 +66,9 @@ canvas{width:100%;height:90px;display:block;cursor:crosshair;touch-action:none}
     <button id="share" title="Share a link that opens this flight at this moment, in this view">🔗 Share</button>
   </div>
   <div class="read" id="read"><span id="msg">Choose a flight above, or open a track file.</span></div>
-  <div id="atc" style="font:12px var(--mono);color:var(--dim)"></div>
   <div id="events" aria-label="Moments in this flight: tap to jump"></div>
   <canvas id="prof" aria-label="Altitude profile: tap to jump"></canvas>
+  <div id="atc" style="font:12px var(--mono);color:var(--dim)"></div>
 </section>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.24.0/maplibre-gl.min.js"></script>
 <script type="module">
@@ -405,17 +405,28 @@ function angLerp(a,b,f){if(a==null)return b;if(b==null)return a;let d=((b-a+540)
 function stateAt(tt){
   const i=idxAt(tt),a=pts[i],b=pts[Math.min(i+1,pts.length-1)];
   const f=b.t>a.t&&b.t-a.t<120?Math.min(1,Math.max(0,(tt-a.t)/(b.t-a.t))):0;
-  return {i,lat:lerp(a.lat,b.lat,f),lon:lerp(a.lon,b.lon,f),alt:lerp(a.alt,b.alt,f),gnd:f<.5?a.gnd:b.gnd,gs:lerp(a.gs,b.gs,f),
+  // curve through the neighbouring points (Catmull-Rom) instead of straight lines, so turns are round
+  const p0=pts[i-1],p3=pts[i+2],ok=f>0&&p0&&p3&&a.t-p0.t<120&&p3.t-b.t<120;
+  const cr=k=>{const A=p0?.[k],B=a[k],C=b[k],D=p3?.[k];
+    if(!ok||[A,B,C,D].some(x=>typeof x!=='number'))return lerp(B,C,f);
+    const f2=f*f,f3=f2*f;return .5*(2*B+(C-A)*f+(2*A-5*B+4*C-D)*f2+(3*B-A-3*C+D)*f3)};
+  return {i,lat:cr('lat'),lon:cr('lon'),alt:cr('alt'),gnd:f<.5?a.gnd:b.gnd,gs:lerp(a.gs,b.gs,f),
     trk:angLerp(a.trk,b.trk,f),vr:f<.5?a.vr:b.vr,ias:f<.5?a.ias:b.ias,roll:f<.5?a.roll:b.roll,eb:lerp(a.eb,b.eb,f)};
 }
-let lastI=-1;
+let lastI=-1,sm=null,easeDt=0;
 function setT(tt){
   t=Math.max(pts[0].t,Math.min(pts.at(-1).t,tt));
   const s=stateAt(t),ll=[s.lon,s.lat];
   // attitude: nose up/down from climb rate; bank from the broadcast roll, else the estimate (estBank)
   const v=Math.max(30,(s.gs||0)*0.5144);
-  const bank=s.gnd?0:-(s.roll??s.eb??0)*DEG;
-  const pitch=s.gnd?0:Math.max(-12*DEG,Math.min(18*DEG,Math.atan(((s.vr||0)*FT/60)/v)+2*DEG));
+  let bank=s.gnd?0:-(s.roll??s.eb??0)*DEG;
+  let pitch=s.gnd?0:Math.max(-12*DEG,Math.min(18*DEG,Math.atan(((s.vr||0)*FT/60)/v)+2*DEG));
+  // while playing, ease heading, bank and pitch over about a quarter second of real time so they glide
+  // between data points instead of snapping; seeking or dragging while paused jumps straight there
+  const k=easeDt>0&&sm?1-Math.exp(-easeDt/.25):1;
+  if(k===1)sm={trk:s.trk||0,bank,pitch};
+  else{sm.trk=(sm.trk+(((s.trk||0)-sm.trk+540)%360-180)*k+360)%360;sm.bank+=(bank-sm.bank)*k;sm.pitch+=(pitch-sm.pitch)*k}
+  s.trk=sm.trk;bank=sm.bank;pitch=sm.pitch;
   model.rotation.set(pitch,-(s.trk||0)*DEG,bank);
   for(const h of model.userData.tips)h.rotation.z=h.userData.side*(s.gnd?80:0)*DEG;
   // gear: down on the ground, for the first ~20 s after liftoff, and below ~2000 ft on the final approach
@@ -434,7 +445,7 @@ function setT(tt){
 function frame(now){
   if(!playing)return;
   const dt=Math.min(.25,(now-lastFrame)/1000);lastFrame=now;
-  const was=t;setT(t+dt*Number($('speed').value));alerts(was,t);
+  const was=t;easeDt=dt;setT(t+dt*Number($('speed').value));easeDt=0;alerts(was,t);
   if(t>=pts.at(-1).t){pause();return}
   requestAnimationFrame(frame);
 }
