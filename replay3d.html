@@ -159,11 +159,32 @@ function aim(s,ll,alt){
   const v=$('view').value,trk=s.trk||0;let from,fa;
   if(v==='free')return;
   if(v==='top'){map.jumpTo({center:ll,zoom:11.5,pitch:0,bearing:0});return}
-  if(v==='chase'){from=offset(ll,trk+180,260);fa=alt+55}
-  else{from=offset(ll,trk-90,420);fa=alt+25}
+  // follow camera: orbits the plane at cam.ang degrees from its nose, cam.elev degrees up, cam.dist metres away
+  const d=cam.dist*Math.cos(cam.elev*DEG);
+  from=offset(ll,trk+cam.ang,d);fa=alt+cam.dist*Math.sin(cam.elev*DEG);
   try{map.jumpTo(map.calculateCameraOptionsFromTo(from,fa,ll,alt))}catch(e){}
 }
-$('view').onchange=()=>{if(pts.length)setT(t)};
+const cam={ang:180,elev:12,dist:270};
+const follow=()=>['chase','side'].includes($('view').value);
+function handlers(){const on=!follow();['dragPan','dragRotate','scrollZoom','touchZoomRotate','doubleClickZoom','keyboard'].forEach(h=>map[h][on?'enable':'disable']())}
+$('view').onchange=()=>{const v=$('view').value;
+  if(v==='chase')Object.assign(cam,{ang:180,elev:12,dist:270});
+  if(v==='side')Object.assign(cam,{ang:-90,elev:4,dist:420});
+  handlers();if(pts.length)setT(t)};
+handlers();
+// in the follow views, drag to swing around the plane, up/down to look from higher or lower, pinch or scroll to zoom
+{const el=map.getCanvasContainer(),ptrs=new Map();let pinch=0;
+  const redraw=()=>{if(pts.length)setT(t)};
+  el.addEventListener('pointerdown',e=>{if(!follow())return;ptrs.set(e.pointerId,[e.clientX,e.clientY]);el.setPointerCapture(e.pointerId);pinch=0});
+  el.addEventListener('pointermove',e=>{if(!follow()||!ptrs.has(e.pointerId))return;
+    const [x,y]=ptrs.get(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+    if(ptrs.size===1){cam.ang=(cam.ang-(e.clientX-x)*.4)%360;cam.elev=Math.max(-8,Math.min(75,cam.elev+(e.clientY-y)*.25))}
+    else if(ptrs.size===2){const [a,b]=[...ptrs.values()],dd=Math.hypot(a[0]-b[0],a[1]-b[1]);
+      if(pinch)cam.dist=Math.max(90,Math.min(6000,cam.dist*pinch/dd));pinch=dd}
+    redraw()});
+  const up=e=>{ptrs.delete(e.pointerId);pinch=0};el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
+  el.addEventListener('wheel',e=>{if(!follow())return;e.preventDefault();cam.dist=Math.max(90,Math.min(6000,cam.dist*Math.pow(1.0015,e.deltaY)));redraw()},{passive:false});
+  el.style.touchAction='none';}
 
 const FL={};let pts=[],legs=[],info={},t=0,playing=false,lastFrame=0;
 
