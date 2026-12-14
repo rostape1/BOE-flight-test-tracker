@@ -16,7 +16,7 @@ const CONFIG = {
 
 const SOURCES = ['https://api.adsb.lol/v2/callsign/', 'https://opendata.adsb.fi/api/v2/callsign/'];
 const LOST_S = 300;      // unseen this long while airborne -> "probably landed" email if it was low
-const TRAIL_MAX = 150;
+const TRAIL_MAX = 150;   // positions kept per flight (Script Properties hold ~9 KB per flight)
 // "Landing soon" alert: one email when a plane is descending toward one of these ~15 min out.
 const AIRPORTS = [
   { name: 'Boeing Field', lat: 47.5300, lon: -122.3019 },   // KBFI, Seattle
@@ -24,7 +24,7 @@ const AIRPORTS = [
   { name: 'Moses Lake', lat: 47.2077, lon: -119.3202 },     // KMWH, Grant County International
 ];
 const SOON_MIN = 15;        // alert when the estimated time to landing drops to this many minutes
-const SOON_REPEAT_S = 3600; // after an alert, stay quiet this long (practice approaches, go-arounds)   // positions kept per flight (Script Properties hold ~9 KB per flight)
+const SOON_REPEAT_S = 3600; // after an alert, stay quiet this long (practice approaches, go-arounds)
 const FLIGHTS = [1, 2, 3, 4].map(n => ({
   n,
   name: 'BOE' + String(n).padStart(3, '0'),
