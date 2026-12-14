@@ -28,6 +28,13 @@ for email / ntfy / Telegram settings. Run with `python3 monitor.py`.
 BOE001–BOE004, and saves each as a small gzip file in `flights/` (about 35 KB for a 5-hour flight).
 Nothing else from the archive is stored. To redo a day, run the workflow by hand with that date.
 
+## Speeds in the replay
+- **GS** (ground speed) is measured: speed over the ground, wind included.
+- **TAS** (true airspeed), **MACH**, **IAS** (indicated airspeed) and **WIND** are estimates, marked "est.". The daily job
+  takes winds and temperatures at the plane's height from a weather model,
+  [Open-Meteo's Historical Forecast API](https://open-meteo.com/en/docs/historical-forecast-api) (`scripts/add_winds.py`),
+  and subtracts the wind from the ground speed. Model winds at cruise height are usually within 10-20 kt.
+
 ## Sounds
 
 `sounds/bank-angle.mp3` (the 3D replay's "Bank angle, bank angle" alert) was made by the site owner

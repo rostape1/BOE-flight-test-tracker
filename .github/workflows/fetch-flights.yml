@@ -9,6 +9,14 @@ on:
       date:
         description: "Redo one UTC day (YYYY-MM-DD); leave empty for any new days"
         required: false
+      rebuild_ar:
+        description: "Rebuild all AR dioramas (e.g. after the diorama builder changed)"
+        type: boolean
+        default: false
+      redo_winds:
+        description: "Redo the wind / airspeed estimates for every saved flight"
+        type: boolean
+        default: false
 permissions:
   contents: write
   actions: write
@@ -23,6 +31,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/fetch_flights.py ${{ inputs.date }}
+      - name: Add wind and airspeed estimates
+        # weather-model winds aloft (Open-Meteo) -> estimated true airspeed, Mach and IAS; never blocks saving flights
+        continue-on-error: true
+        timeout-minutes: 20
+        run: python3 scripts/add_winds.py ${{ inputs.redo_winds && '--force' || '' }}
       - name: Build AR dioramas
         # a diorama problem must never stop new flights from being saved
         continue-on-error: true
@@ -30,7 +43,7 @@ jobs:
         run: |
           pip install -q usd-core pillow
           (cd scripts && npm i -q --no-save --no-package-lock three@0.187.0 && node export_plane.mjs)
-          python3 scripts/build_dioramas.py scripts/plane.json
+          python3 scripts/build_dioramas.py scripts/plane.json ${{ inputs.rebuild_ar && '--rebuild' || '' }}
           rm -rf scripts/plane.json scripts/node_modules
       - name: Save and publish
         env:

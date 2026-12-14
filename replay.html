@@ -99,6 +99,8 @@ $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;
 function open(d){
   if(!d||!Array.isArray(d.trace))return msg('That file has no "trace" in it.');
   info={reg:d.r,type:d.t,desc:d.desc,label:d.label,icao:d.icao};
+  // estimated wind / true airspeed / Mach / IAS from a weather model (scripts/add_winds.py): [t, wind from, wind kt, TAS, Mach, IAS]
+  info.air=(d.air||[]).map(x=>[d.timestamp+x[0],...x.slice(1)]);
   const all=[];let lastAlt=null;
   for(const e of d.trace){
     if(e[1]==null||e[2]==null)continue;
@@ -182,15 +184,27 @@ function clock(ts){return new Date(ts*1000).toLocaleTimeString('en-US',{timeZone
 function dur(s){s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?h+' h ':'')+m+' min'}
 const n=v=>v==null?'—':Math.round(v).toLocaleString('en-US');
 function msg(m){$('read').innerHTML=`<span id="msg">${m}</span>`}
+const TIPS={GS:'Ground speed: speed over the ground, wind included (measured)',
+  TAS:'True airspeed: speed through the air = ground speed minus the wind (estimate, wind from a weather model)',
+  MACH:'Mach: true airspeed as a fraction of the speed of sound at that height (estimate)',
+  IAS:'Indicated airspeed: what the pilots\u2019 speed tape shows (estimate unless broadcast)',
+  WIND:'Wind at the plane\u2019s height, direction it blows from (weather model estimate)'};
+// nearest weather-model air sample within 2 minutes, or null
+function airAt(tt){const A=info.air||[];if(!A.length)return null;let lo=0,hi=A.length-1;
+  while(hi-lo>1){const m=(lo+hi)>>1;if(A[m][0]<tt)lo=m;else hi=m}
+  const b=Math.abs(A[lo][0]-tt)<Math.abs(A[hi][0]-tt)?A[lo]:A[hi];return Math.abs(b[0]-tt)<120?b:null}
 function readout(s){
   const date=new Date(t*1000).toLocaleDateString('en-US',{timeZone:TZ,month:'short',day:'numeric'});
   const head=[info.label||[pts.find(p=>p.cs)?.cs,info.reg,AIR[info.type]||info.type].filter(Boolean).join(' · ')].filter(Boolean);
   const items=[['',`${date} ${new Date(t*1000).toLocaleTimeString('en-US',{timeZone:TZ,hour:'numeric',minute:'2-digit',second:'2-digit'})}`],
-    ['FLOWN',dur(t-pts[0].t)],['ALT',s.gnd?'Ground':n(s.alt)+' ft'],['GROUND SPEED',n(s.gs)+' kt ('+n((s.gs||0)*1.15078)+' mph)'],
+    ['FLOWN',dur(t-pts[0].t)],['ALT',s.gnd?'Ground':n(s.alt)+' ft'],['GS',n(s.gs)+' kt ('+n((s.gs||0)*1.15078)+' mph)'],
     ['V/S',s.vr==null?'—':(s.vr>0?'+':'')+n(s.vr)+' ft/min'],['HDG',s.trk==null?'—':String(Math.round(s.trk)%360).padStart(3,'0')+'°']];
-  if(s.ias!=null)items.push(['IAS',n(s.ias)+' kt']);
+  const w=s.gnd?null:airAt(t),E=' <span class="k">est.</span>';
+  if(w)items.push(['TAS',n(w[3])+' kt'+E],['MACH',w[4].toFixed(2)+E]);
+  if(s.ias!=null)items.push(['IAS',n(s.ias)+' kt']);else if(w&&w[5]!=null)items.push(['IAS',n(w[5])+' kt'+E]);
+  if(w)items.push(['WIND',String(w[1]).padStart(3,'0')+'° '+n(w[2])+' kt'+E]);
   if(s.roll!=null)items.push(['BANK',Math.abs(s.roll).toFixed(0)+'° '+(s.roll<0?'L':s.roll>0?'R':'')]);
-  $('read').innerHTML=(head.length?`<span><b>${head[0]}</b></span>`:'')+items.map(([k,v],i)=>`<span${i?'':' id="clock"'}>${k?`<span class="k"${k==='GS'?' title="Ground speed: speed over the ground, wind included (not airspeed)"':''}>${k}</span>`:''}${v}</span>`).join('');
+  $('read').innerHTML=(head.length?`<span><b>${head[0]}</b></span>`:'')+items.map(([k,v],i)=>`<span${i?'':' id="clock"'}>${k?`<span class="k"${TIPS[k]?` title="${TIPS[k]}"`:''}>${k}</span>`:''}${v}</span>`).join('');
 }
 
 // ---- ATC audio: which LiveATC archive slot covers the takeoff and landing at Boeing Field ----
