@@ -186,7 +186,7 @@ function readout(s){
   const date=new Date(t*1000).toLocaleDateString('en-US',{timeZone:TZ,month:'short',day:'numeric'});
   const head=[info.label||[pts.find(p=>p.cs)?.cs,info.reg,AIR[info.type]||info.type].filter(Boolean).join(' · ')].filter(Boolean);
   const items=[['',`${date} ${new Date(t*1000).toLocaleTimeString('en-US',{timeZone:TZ,hour:'numeric',minute:'2-digit',second:'2-digit'})}`],
-    ['FLOWN',dur(t-pts[0].t)],['ALT',s.gnd?'Ground':n(s.alt)+' ft'],['GS',n(s.gs)+' kt'],
+    ['FLOWN',dur(t-pts[0].t)],['ALT',s.gnd?'Ground':n(s.alt)+' ft'],['GROUND SPEED',n(s.gs)+' kt ('+n((s.gs||0)*1.15078)+' mph)'],
     ['V/S',s.vr==null?'—':(s.vr>0?'+':'')+n(s.vr)+' ft/min'],['HDG',s.trk==null?'—':String(Math.round(s.trk)%360).padStart(3,'0')+'°']];
   if(s.ias!=null)items.push(['IAS',n(s.ias)+' kt']);
   if(s.roll!=null)items.push(['BANK',Math.abs(s.roll).toFixed(0)+'° '+(s.roll<0?'L':s.roll>0?'R':'')]);

@@ -138,7 +138,7 @@ const icon=(f,stale,left)=>L.divIcon({className:'plane',iconSize:[24,24],iconAnc
 function render(){
   $('flights').innerHTML=F.map(f=>{
     const ac=f.ac,last=LAST[f.name],st={air:'AIRBORNE',ground:'ON GROUND',absent:'NOT FLYING',unknown:'…'}[f.state];
-    const data=ac?[['ALT',alt(ac.alt_baro)],['GS',ac.gs!=null?Math.round(ac.gs)+' kt':'—'],['HDG',hdg(ac.track)],['AIRCRAFT',AIRCRAFT[ac.t]||'—'],['CODE',ac.t],['REG',ac.r]]
+    const data=ac?[['ALT',alt(ac.alt_baro)],['GROUND SPEED',ac.gs!=null?Math.round(ac.gs)+' kt ('+Math.round(ac.gs*1.15078)+' mph)':'—'],['HDG',hdg(ac.track)],['AIRCRAFT',AIRCRAFT[ac.t]||'—'],['CODE',ac.t],['REG',ac.r]]
       .map(([k,v])=>`<span><span class="k">${k}</span>${esc(v||'—')}</span>`).join(''):'';
     const foot=!ac&&f.state==='absent'&&last?`<span>Last flew ${esc(day(last.start))}, ${esc(hm(last.start))} to ${esc(hm(last.end,1))}</span><a href="replay3d.html?f=${encodeURIComponent(last.file)}">Replay →</a>`:ac?[f.seenAt?'Seen '+esc(clock(f.seenAt)):'',ac.hex&&f.state==='air'?`<a href="${link(ac)}" target="_blank" rel="noopener">Live track ↗</a>`:''].filter(Boolean).join(''):'';
     return `<div class="strip ${f.state}" data-n="${f.n}" tabindex="0"><span class="bar"></span><span class="cs">${f.name}</span>
