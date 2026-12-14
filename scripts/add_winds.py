@@ -46,7 +46,7 @@ def fetch(locs, d0, d1):
             return out if isinstance(out, list) else [out]
         except Exception as e:
             print("  weather request failed:", e)
-            time.sleep(5 * (attempt + 1))
+            time.sleep((60 if "429" in str(e) else 5) * (attempt + 1))     # 429: free-tier rate limit, wait it out
     return None
 
 
@@ -123,7 +123,9 @@ def main(argv):
     n = 0
     for path in sorted(glob.glob(os.path.join(os.path.dirname(__file__), "..", "flights", "*.json.gz"))):
         try:
-            n += process(path, force)
+            if process(path, force):
+                n += 1
+                time.sleep(10)                       # stay well inside the free tier's per-minute limit
         except Exception as e:                       # one bad flight must not stop the rest
             print("  skipped", os.path.basename(path), e)
     print("winds added to", n, "flights")
