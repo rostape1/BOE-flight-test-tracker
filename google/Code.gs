@@ -15,7 +15,7 @@ const CONFIG = {
 };
 
 const SOURCES = ['https://api.adsb.lol/v2/callsign/', 'https://opendata.adsb.fi/api/v2/callsign/'];
-const LOST_S = 300;      // unseen this long while airborne -> "probably landed" / "signal lost"
+const LOST_S = 300;      // unseen this long while airborne -> "probably landed" email if it was low
 const TRAIL_MAX = 150;
 // "Landing soon" alert: one email when a plane is descending toward one of these ~15 min out.
 const AIRPORTS = [
@@ -149,6 +149,7 @@ function update_(f, st, ac, now) {
   const cur = !ac ? 'absent' : ac.alt_baro === 'ground' ? 'ground' : 'air';
   const prev = st.state;
   const prevAc = st.ac;
+  const prevSeen = st.seen_at;
   if (ac) { st.ac = ac; st.seen_at = now - Number(ac.seen || 0); }
   const p = pos_(ac);
   if (cur === 'air' && p) {
@@ -162,6 +163,11 @@ function update_(f, st, ac, now) {
   if (cur === prev || (cur === 'absent' && prev === 'air' && now - st.seen_at < LOST_S)) return;
   const last = st.ac || {};
   const tag = f.name + (last.r ? ' (' + last.r + ')' : '');
+  // back in view after vanishing high up (a coverage gap, no email was sent then): stay quiet unless
+  // it has been gone over 2 hours, which more likely means a new flight
+  const gap = st.lostHigh && now - prevSeen < 7200;
+  st.lostHigh = false;
+  if (cur === 'air' && prev === 'absent' && gap) { st.state = cur; return; }
   if (cur === 'air') {
     const low = typeof ac.alt_baro === 'number' && ac.alt_baro < 5000;
     send_(prev === 'ground' || low ? tag + ' took off' : tag + ' is flying',
@@ -169,8 +175,11 @@ function update_(f, st, ac, now) {
   } else if (cur === 'ground' && prev === 'air') {
     send_(tag + ' landed', 'On the ground ' + where_(ac), trackLink_(ac));
   } else if (cur === 'absent' && prev === 'air') {
+    // No "signal lost" emails: planes drop out of receiver coverage all the time, so they only cause worry.
+    // Email only when it vanished low down, which almost always means it landed somewhere.
     const a = last.alt_baro, low = typeof a === 'number' && a < 3000;
-    send_(low ? tag + ' probably landed' : tag + ' signal lost', 'Last seen at ' + fmtAlt_(a) + ', ' + where_(last), trackLink_(last));
+    st.lostHigh = !low;
+    if (low) send_(tag + ' probably landed', 'Last seen at ' + fmtAlt_(a) + ', ' + where_(last), trackLink_(last));
   }
   st.state = cur;
 }
