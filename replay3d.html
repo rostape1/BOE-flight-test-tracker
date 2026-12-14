@@ -40,10 +40,12 @@ canvas{width:100%;height:90px;display:block;cursor:crosshair;touch-action:none}
 .leaflet-control-attribution{font-size:10px}
 @media(max-width:600px){h1{font-size:18px}header{padding:10px 12px 22px}.pick{margin-left:0}select,button,label.file{padding:5px 8px}
   canvas{height:72px}.read{font-size:13px;gap:2px 14px}.panel{padding:8px 12px 10px}}
+/* flight readout and moments are folded until "Expand" (messages such as load errors always show) */
+body:not(.more) #read:not(:has(#msg)),body:not(.more) #events{display:none}
 #atc summary{cursor:pointer;width:max-content}
 #hide{position:absolute;top:10px;right:10px;z-index:5;background:rgba(255,255,255,.92);box-shadow:0 1px 4px rgba(0,0,0,.25)}
 #map{position:relative}
-/* "Hide" leaves only the map, Play and the time slider, so a phone screen is mostly map */
+/* "Full screen" leaves only the map, Play and the time slider, so a phone screen is mostly map */
 body.min{grid-template-rows:1fr auto}
 body.min header,body.min .panel>:not(.ctl),body.min .ctl>:not(#play):not(#seek){display:none!important}
 body.min .panel{padding:6px 10px calc(6px + env(safe-area-inset-bottom));border-top-width:2px}
@@ -63,7 +65,7 @@ body.min #play{min-width:0}
     <label class="file">Open file…<input type="file" id="file" accept=".json,.gz,application/json,application/gzip"></label>
   </div>
 </header>
-<div id="map"><div id="alert" hidden></div><button id="hide" aria-pressed="false" title="Hide the text and controls to see more of the map">⤢ Hide</button></div>
+<div id="map"><div id="alert" hidden></div><button id="hide" aria-pressed="false" title="Full screen: only the map, Play and the time slider">⤢ Full screen</button></div>
 <section class="panel">
   <div class="ctl">
     <button id="play" disabled>▶ Play</button>
@@ -72,6 +74,7 @@ body.min #play{min-width:0}
     <label>View <select id="view"><option value="chase" selected>Chase</option><option value="side">Side</option><option value="top">Above</option><option value="free">Free</option></select></label>
     <button id="voice" aria-pressed="false" title="Spoken alerts (approximate): bank angle past 40°, and height callouts on the final approach. Synthesized voice, typical airliner settings; the 777X's own settings are not public.">🔇 Alerts</button>
     <button id="share" title="Share a link that opens this flight at this moment, in this view">🔗 Share</button>
+    <button id="more" aria-expanded="false" title="Show the flight readout and moments; tap the map to fold them again">▴ Expand</button>
   </div>
   <div class="read" id="read"><span id="msg">Choose a flight above, or open a track file.</span></div>
   <div id="events" aria-label="Moments in this flight: tap to jump"></div>
@@ -614,7 +617,7 @@ function findEvents(){
 $('events').onclick=e=>{const b=e.target.closest('button');if(b)setT(Number(b.dataset.t)-15)};
 
 function drawProfile(){
-  if(!cv.clientWidth)return;                 // chart is hidden ("Hide" pressed): draw it when shown
+  if(!cv.clientWidth)return;                 // chart is hidden (full screen): draw it when shown
   const r=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;cv.width=w*r;cv.height=h*r;cx.setTransform(r,0,0,r,0,0);
   cx.clearRect(0,0,w,h);
   maxAlt=Math.max(1000,...pts.map(p=>p.alt||0));
@@ -642,17 +645,26 @@ cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);seekFrom
 cv.addEventListener('pointermove',e=>{if(e.buttons)seekFromProfile(e)});
 addEventListener('resize',()=>pts.length&&drawProfile());
 
+// ---- expand / fold the flight readout and moments (folded by default; a tap on the map folds them)
+function setMore(on){
+  document.body.classList.toggle('more',on);
+  $('more').textContent=on?'▾ Collapse':'▴ Expand';$('more').setAttribute('aria-expanded',on);
+  map.resize();if(pts.length)drawProfile();
+}
+$('more').onclick=()=>setMore(!document.body.classList.contains('more'));
+map.on('click',()=>{if(document.body.classList.contains('more'))setMore(false)});
+
 // ---- hide / show the text and controls (for small screens) ---------------------------------
 function setMin(on){
   document.body.classList.toggle('min',on);
-  $('hide').textContent=on?'⤡ Show':'⤢ Hide';$('hide').setAttribute('aria-pressed',on);
+  $('hide').textContent=on?'⤡ Exit full screen':'⤢ Full screen';$('hide').setAttribute('aria-pressed',on);
   try{localStorage.setItem('replay3d-min',on?'1':'')}catch(e){}
   if(on)foldCredits();
   map.resize();if(!on&&pts.length)drawProfile();
 }
 // fold the map credits ("track data adsb.lol ...") to their small (i) button; a tap opens them again
 function foldCredits(){document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')}
-ready.then(()=>{if(document.body.classList.contains('min'))foldCredits()});
+ready.then(()=>setTimeout(foldCredits));         // folded by default so the map shows more
 $('hide').onclick=()=>setMin(!document.body.classList.contains('min'));
 try{if(localStorage.getItem('replay3d-min'))setMin(true)}catch(e){}
 
