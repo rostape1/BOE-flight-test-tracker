@@ -74,7 +74,7 @@ body.min #play{min-width:0}
     <label>View <select id="view"><option value="chase" selected>Chase</option><option value="side">Side</option><option value="top">Above</option><option value="free">Free</option></select></label>
     <button id="voice" aria-pressed="false" title="Spoken alerts (approximate): bank angle past 40°, and height callouts on the final approach. Synthesized voice, typical airliner settings; the 777X's own settings are not public.">🔇 Alerts</button>
     <button id="share" title="Share a link that opens this flight at this moment, in this view">🔗 Share</button>
-    <button id="more" aria-expanded="false" title="Show the flight readout and moments; tap the map to fold them again">▴ Expand</button>
+    <button id="more" aria-expanded="false" title="Show the flight readout and moments; tap the map to fold them again">▾ Expand</button>
   </div>
   <div class="read" id="read"><span id="msg">Choose a flight above, or open a track file.</span></div>
   <div id="events" aria-label="Moments in this flight: tap to jump"></div>
@@ -652,7 +652,7 @@ addEventListener('resize',()=>pts.length&&drawProfile());
 // ---- expand / fold the flight readout and moments (folded by default; a tap on the map folds them)
 function setMore(on){
   document.body.classList.toggle('more',on);
-  $('more').textContent=on?'▾ Collapse':'▴ Expand';$('more').setAttribute('aria-expanded',on);
+  $('more').textContent=on?'▴ Collapse':'▾ Expand';$('more').setAttribute('aria-expanded',on);
   map.resize();if(pts.length)drawProfile();
 }
 $('more').onclick=()=>setMore(!document.body.classList.contains('more'));
