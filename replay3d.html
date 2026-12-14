@@ -338,6 +338,8 @@ async function loadUrl(url){
 $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;
   try{open(await bytesToJson(await f.arrayBuffer()));$('flight').value=''}catch(err){msg('That file is not a readable track file.')}};
 
+// indicated airspeed when broadcast; readings above 400 kt are glitches (a 777 is limited to about 330 kt)
+const ias=v=>v!=null&&v>0&&v<=400?v:null;
 /* readsb trace format: [secs after timestamp, lat, lon, alt|"ground"|null, gs, track, flags, vrate, extra, source, geom_alt, geom_rate, ias, roll] */
 function open(d){
   if(!d||!Array.isArray(d.trace))return msg('That file has no "trace" in it.');
@@ -348,7 +350,7 @@ function open(d){
     const gnd=e[3]==='ground';let alt=gnd?0:e[3];
     if(alt==null)alt=lastAlt;else lastAlt=alt;
     const x=e[8]||{};
-    all.push({t:d.timestamp+e[0],lat:e[1],lon:e[2],alt,gnd,gs:e[4],trk:e[5],leg:!!(e[6]&2),vr:e[7],ias:e[12]??x.ias??null,roll:e[13]??x.roll??null,
+    all.push({t:d.timestamp+e[0],lat:e[1],lon:e[2],alt,gnd,gs:e[4],trk:e[5],leg:!!(e[6]&2),vr:e[7],ias:ias(e[12]??x.ias),roll:e[13]??x.roll??null,
       cs:(x.flight||'').trim()});
   }
   if(all.length<2)return msg('Not enough positions in that file.');
@@ -458,8 +460,10 @@ function setT(tt){
   model.rotation.set(pitch,-(s.trk||0)*DEG,bank);
   for(const h of model.userData.tips)h.rotation.z=h.userData.side*(s.gnd?80:0)*DEG;
   // gear: down on the ground, for the first ~20 s after liftoff, and below ~2000 ft on the final approach
-  const lift=pts.find(p=>!p.gnd)?.t??Infinity;
-  model.userData.gear.visible=s.gnd||(t>=lift&&t<lift+20)||(APP&&t>APP.top&&(s.alt||0)-APP.alt<2000);
+  // (a takeoff counts only if the plane was seen on the ground just before; must be true/false: three.js
+  // hides an object only when visible === false, and APP is null on a flight with no landing)
+  const iA=pts.findIndex(p=>!p.gnd),lift=iA>0&&pts[iA-1].gnd?pts[iA].t:Infinity;
+  model.userData.gear.visible=!!(s.gnd||(t>=lift&&t<lift+20)||(APP&&t>APP.top&&(s.alt||0)-APP.alt<2000));
   let alt=s.gnd?(map.queryTerrainElevation?.(ll)||0)+7.4:(s.alt||0)*FT;
   planeAt={ll,alt};
   aim(s,ll,alt);
@@ -506,13 +510,13 @@ function readout(s){
   const date=new Date(t*1000).toLocaleDateString('en-US',{timeZone:TZ,month:'short',day:'numeric'});
   const head=[info.label||[pts.find(p=>p.cs)?.cs,info.reg,AIR[info.type]||info.type].filter(Boolean).join(' · ')].filter(Boolean);
   const items=[['',`${date} ${new Date(t*1000).toLocaleTimeString('en-US',{timeZone:TZ,hour:'numeric',minute:'2-digit',second:'2-digit'})}`],
-    ['FLOWN',dur(t-pts[0].t)],['ALT',s.gnd?'Ground':n(s.alt)+' ft'],['SPD',n(s.gs)+' kt'],
+    ['FLOWN',dur(t-pts[0].t)],['ALT',s.gnd?'Ground':n(s.alt)+' ft'],['GS',n(s.gs)+' kt'],
     ['V/S',s.vr==null?'—':(s.vr>0?'+':'')+n(s.vr)+' ft/min'],['HDG',s.trk==null?'—':String(Math.round(s.trk)%360).padStart(3,'0')+'°']];
   if(s.ias!=null)items.push(['IAS',n(s.ias)+' kt']);
   const bk=s.gnd?null:s.roll??s.eb;
   if(s.eg!=null&&!s.gnd)items.push(['G',s.eg.toFixed(1)+' <span class="k">est.</span>']);
   if(bk!=null)items.push(['BANK',Math.abs(bk).toFixed(0)+'°'+(Math.round(bk)<0?' L':Math.round(bk)>0?' R':'')+(s.roll==null?' <span class="k">est.</span>':'')]);
-  $('read').innerHTML=(head.length?`<span><b>${head[0]}</b></span>`:'')+items.map(([k,v],i)=>`<span${i?'':' id="clock"'}>${k?`<span class="k">${k}</span>`:''}${v}</span>`).join('');
+  $('read').innerHTML=(head.length?`<span><b>${head[0]}</b></span>`:'')+items.map(([k,v],i)=>`<span${i?'':' id="clock"'}>${k?`<span class="k"${k==='GS'?' title="Ground speed: speed over the ground, wind included (not airspeed)"':''}>${k}</span>`:''}${v}</span>`).join('');
 }
 
 // ---- spoken alerts (approximate), in a synthesized voice ----
