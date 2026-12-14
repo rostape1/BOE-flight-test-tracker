@@ -40,6 +40,7 @@ canvas{width:100%;height:90px;display:block;cursor:crosshair;touch-action:none}
 .leaflet-control-attribution{font-size:10px}
 @media(max-width:600px){h1{font-size:18px}header{padding:10px 12px 22px}.pick{margin-left:0}select,button,label.file{padding:5px 8px}
   canvas{height:72px}.read{font-size:13px;gap:2px 14px}.panel{padding:8px 12px 10px}}
+#atc summary{cursor:pointer;width:max-content}
 #hide{position:absolute;top:10px;right:10px;z-index:5;background:rgba(255,255,255,.92);box-shadow:0 1px 4px rgba(0,0,0,.25)}
 #map{position:relative}
 /* "Hide" leaves only the map, Play and the time slider, so a phone screen is mostly map */
@@ -67,7 +68,7 @@ body.min #play{min-width:0}
   <div class="ctl">
     <button id="play" disabled>▶ Play</button>
     <input type="range" id="seek" min="0" max="1" step="1" value="0" disabled aria-label="Time">
-    <label>Speed <select id="speed"><option>10</option><option>30</option><option selected>60</option><option>120</option><option>300</option></select>×</label>
+    <label>Speed <select id="speed" title="Replay speed: 1× is real time"><option>1</option><option>10</option><option>30</option><option selected>60</option><option>120</option><option>300</option></select>×</label>
     <label>View <select id="view"><option value="chase" selected>Chase</option><option value="side">Side</option><option value="top">Above</option><option value="free">Free</option></select></label>
     <button id="voice" aria-pressed="false" title="Spoken alerts (approximate): bank angle past 40°, and height callouts on the final approach. Synthesized voice, typical airliner settings; the 777X's own settings are not public.">🔇 Alerts</button>
     <button id="share" title="Share a link that opens this flight at this moment, in this view">🔗 Share</button>
@@ -566,7 +567,7 @@ function atcInfo(){
   const items=[];
   if(near(air[0]))items.push('Takeoff: '+slot(air[0].t));
   if(near(air.at(-1)))items.push('Landing: '+slot(air.at(-1).t));
-  $('atc').innerHTML=items.length?`ATC audio (Boeing Field tower): ${items.join(' · ')} · open the <a href="https://www.liveatc.net/search/?icao=KBFI" target="_blank" rel="noopener">LiveATC KBFI page ↗</a>, choose Archive for "KBFI Ground/Tower" and pick that date and time. Listen for "Boeing" and the flight number. Recordings are kept for a limited time, and the feed is sometimes down.`:'';
+  $('atc').innerHTML=items.length?`<details><summary>ATC audio (Boeing Field tower)</summary>${items.join(' · ')} · open the <a href="https://www.liveatc.net/search/?icao=KBFI" target="_blank" rel="noopener">LiveATC KBFI page ↗</a>, choose Archive for "KBFI Ground/Tower" and pick that date and time. Listen for "Boeing" and the flight number. Recordings are kept for a limited time, and the feed is sometimes down.</details>`:'';
 }
 
 // ---- altitude profile ---------------------------------------------------------------------
