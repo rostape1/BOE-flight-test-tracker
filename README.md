@@ -15,7 +15,7 @@ The map shows a yellow "out of date" warning if the Google script stops updating
 - **is flying**: first seen airborne at altitude (took off somewhere without receiver coverage)
 - **landing soon** (Google script only): descending toward Boeing Field, Paine Field or Moses Lake, about 15 min out by straight-line estimate; at most one per hour per plane
 - **landed**: airborne, then on the ground
-- **probably landed**: no signal for 5 min while below 3,000 ft. A plane that drops out of coverage higher up sends no email (and none when it reappears within 2 hours)
+- No email when a plane drops out of view: only confirmed events (seen taking off, seen on the ground) are emailed
 
 ## Running without Google
 `monitor.py` does the same checks from any always-on computer (Python 3.8+, no packages); see the top of the file

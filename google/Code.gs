@@ -12,10 +12,12 @@ const CONFIG = {
   // Who gets the alerts. They are sent as BCC, so family members don't see each other's addresses.
   MAIL_TO: ['you@example.com'],
   MAP_URL: 'https://rostape1.github.io/BOE-flight-test-tracker/',
+  // "Landing soon" emails are an estimate (test flights file no arrival time). Set to false to turn them off.
+  LANDING_SOON_EMAILS: true,
 };
 
 const SOURCES = ['https://api.adsb.lol/v2/callsign/', 'https://opendata.adsb.fi/api/v2/callsign/'];
-const LOST_S = 300;      // unseen this long while airborne -> "probably landed" email if it was low
+const LOST_S = 300;      // unseen this long while airborne -> counted as out of view (no email is sent)
 const TRAIL_MAX = 150;   // positions kept per flight (Script Properties hold ~9 KB per flight)
 // "Landing soon" alert: one email when a plane is descending toward one of these ~15 min out.
 const AIRPORTS = [
@@ -163,8 +165,8 @@ function update_(f, st, ac, now) {
   if (cur === prev || (cur === 'absent' && prev === 'air' && now - st.seen_at < LOST_S)) return;
   const last = st.ac || {};
   const tag = f.name + (last.r ? ' (' + last.r + ')' : '');
-  // back in view after vanishing high up (a coverage gap, no email was sent then): stay quiet unless
-  // it has been gone over 2 hours, which more likely means a new flight
+  // back in view, still flying, after vanishing high up (a coverage gap): stay quiet unless it has been
+  // gone over 2 hours, which more likely means a new flight
   const gap = st.lostHigh && now - prevSeen < 7200;
   st.lostHigh = false;
   if (cur === 'air' && prev === 'absent' && gap) { st.state = cur; return; }
@@ -175,11 +177,9 @@ function update_(f, st, ac, now) {
   } else if (cur === 'ground' && prev === 'air') {
     send_(tag + ' landed', 'On the ground ' + where_(ac), trackLink_(ac));
   } else if (cur === 'absent' && prev === 'air') {
-    // No "signal lost" emails: planes drop out of receiver coverage all the time, so they only cause worry.
-    // Email only when it vanished low down, which almost always means it landed somewhere.
-    const a = last.alt_baro, low = typeof a === 'number' && a < 3000;
-    st.lostHigh = !low;
-    if (low) send_(tag + ' probably landed', 'Last seen at ' + fmtAlt_(a) + ', ' + where_(last), trackLink_(last));
+    // Out of view: no email. Only confirmed events are emailed (seen taking off, seen on the ground).
+    const a = last.alt_baro;
+    st.lostHigh = !(typeof a === 'number' && a < 3000);
   }
   st.state = cur;
 }
@@ -201,6 +201,7 @@ function distBearing_(a, b) {
  */
 function landingSoon_(f, st, ac, prevAc, now) {
   const p = pos_(ac), alt = ac.alt_baro;
+  if (!CONFIG.LANDING_SOON_EMAILS) return;
   if (!p || typeof alt !== 'number' || alt > 18000) return;
   if (st.soon_at && now - st.soon_at < SOON_REPEAT_S) return;
   const rate = ac.baro_rate != null ? ac.baro_rate : ac.geom_rate;

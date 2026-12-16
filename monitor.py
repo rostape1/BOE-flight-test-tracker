@@ -25,7 +25,7 @@ SOURCES = {"adsblol": "https://api.adsb.lol/v2/callsign/",
 # Try the chosen source first, then the other. (airplanes.live now needs an API key, so it is not used.)
 ORDER = [os.environ.get("BOE_SOURCE") or "adsblol"] + [k for k in SOURCES if k != (os.environ.get("BOE_SOURCE") or "adsblol")]
 INTERVAL = int(os.environ.get("BOE_INTERVAL", "60"))
-LOST_S = 300      # unseen this long while airborne -> "signal lost" / "probably landed"
+LOST_S = 300      # unseen this long while airborne -> counted as out of view (logged, no alert)
 GAP_S = 1.1       # stay under 1 request per second
 UA = {"User-Agent": "boe-tracker/1.0"}
 
@@ -161,8 +161,8 @@ def update(f, ac, now):
     elif cur == "absent" and prev == "air":
         alt = last.get("alt_baro")
         low = isinstance(alt, (int, float)) and alt < 3000
-        send(f"{tag} probably landed" if low else f"{tag} signal lost",
-             f"Last seen at {fmt_alt(alt)}, {where(last)}", track_link(last))
+        # out of view: no alert, only confirmed events (seen taking off, seen on the ground) are sent
+        log(f"{f['name']} out of view, last seen at {fmt_alt(alt)}" + (" (low)" if low else ""))
     elif cur == "ground":
         log(f"{f['name']} seen on the ground {where(ac)}")
     f["state"] = cur
