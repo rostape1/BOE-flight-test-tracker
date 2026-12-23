@@ -1556,9 +1556,12 @@ function filmShots(){
     else mk(e,e.t-14,e.t+14,7,{cam:e.k==='climb'?[[205,-5,270],[245,3,200]]:[[150,24,260],[110,12,200]],title:KIND[e.k][0],sub:[txt,at(e)]})}
   // quiet flights: show the cruise too
   const top=pts.reduce((m,q)=>!q.gnd&&(q.alt||0)>(m?.alt||0)?q:m,null);
-  if(top&&got.length<4){const same=pts.filter(q=>!q.gnd&&q.alt>top.alt-300),q=Array.from({length:15},(_,i)=>same[Math.floor((i+.5)/15*same.length)]).map((x,i)=>[WX.cloudAt(x.t,x.h)*10+Math.abs(i-7)*.1+(unbroken(Math.max(pts[0].t,x.t-70),x.t+70,75)?0:99),x]).sort((a,b)=>a[0]-b[0])[0][1];   // out of the clouds if possible
-    
-    mk(q,q.t-70,q.t+70,8,{cam:[[230,9,230],[290,4,200]],title:top.alt>25000?'Cruising':'At the top',sub:[n(top.alt)+' ft',clock(q.t)]})}
+  if(top&&got.length<4){
+    // the clearest two minutes near the top: not in cloud, nor just below one
+    const same=pts.filter(q=>!q.gnd&&q.alt>top.alt-300),fog=x=>{const y=stateAt(x);return Math.max(WX.cloudAt(x,y.h),WX.cloudAt(x,y.h+300)*.8)};let best=null;
+    for(let i=0;i<25;i++)for(const o of[0,-60,60]){const q=same[Math.floor((i+.5)/25*same.length)],m=q.t+o,a=Math.max(pts[0].t,m-60),b=Math.min(pts.at(-1).t,m+60);
+      const bad=[0,.25,.5,.75,1].reduce((k,f)=>k+fog(a+(b-a)*f)*2,0)+Math.abs(i-12)*.06+Math.abs(o)*.005+(unbroken(a,b,75)?0:99);if(!best||bad<best.bad)best={bad,q,m,a,b}}
+    mk({t:best.m},best.a,best.b,8,{cam:[[230,9,230],[290,4,200]],title:top.alt>25000?'Cruising':'At the top',sub:[n(Math.max(...pts.filter(q=>q.t>=best.a&&q.t<=best.b).map(q=>q.alt||0),best.q.alt-300))+' ft',clock(best.m)]})}
   if(down)mk(down,down.t-9,down.t+8,10,{fix:[230,110],title:'Landing',sub:[name(down),at(down)]});
   return out.length>1?out.sort((a,b)=>a.a-b.a):[];
 }
@@ -1631,7 +1634,7 @@ if(new URLSearchParams(location.search).get('video'))window.replayVideo={
     const v=video,sh=v.L[i],N=Math.round(sh.sec*v.fps),T=k/v.fps,fresh=v.cur!==i,cap=$('cap'),edge=Math.min(1,(T+.02)/.25,(N-k)/v.fps/.25);
     if(fresh){v.cur=i;
       if(sh.arrive){film=null;Object.assign(cam,{ang:215,elev:8,dist:300});cap.style.opacity=0;arrive();while(!cine?.trk&&cine?.trk!==0)await wait(100)}
-      else{film={cam:{...cam},view:'chase',aim(){}};await setShot(film,sh,[1500,15000]);cap.children[0].textContent=sh.title;cap.children[1].textContent=sh.sub.filter(Boolean).join(' · ')}}
+      else{endArrive();document.body.classList.add('cine');map.resize();film={cam:{...cam},view:'chase',aim(){}};await setShot(film,sh,[1500,15000]);cap.children[0].textContent=sh.title;cap.children[1].textContent=sh.sub.filter(Boolean).join(' · ')}}
     if(sh.arrive){const S=T<1.2?6+T*2:T<5?8.4+(T-1.2)*2.05:16.2+(T-5)*.6;cineFrame(cine.t0+S*1000);
       const o=Math.max(0,Math.min(1,(T-2.2)/.6));$('card').style.opacity=o;$('card').querySelectorAll('dl div').forEach((d,q)=>d.style.opacity=Math.max(0,Math.min(1,(T-2.6-q*.1)/.35)))}
     else{film.u=k/N;easeDt=fresh?0:1/v.fps;setT(sh.a+(sh.b-sh.a)*film.u);easeDt=0;
