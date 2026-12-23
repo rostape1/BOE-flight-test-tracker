@@ -38,10 +38,14 @@ canvas{width:100%;height:90px;display:block;cursor:crosshair;touch-action:none}
   canvas{height:72px}.read{font-size:13px;gap:2px 14px}.panel{padding:8px 12px 10px}}
 .plane{background:none;border:0}
 .plane svg{display:block;filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px #fff)}
+/* flight-test badge, top right, sitting on the header stripe like a seal */
+#badge{position:absolute;top:8px;right:14px;width:56px;height:56px;z-index:2;filter:drop-shadow(0 1px 3px rgba(0,20,70,.45))}
+@media(min-width:861px){.pick{margin-right:68px}}@media(max-width:860px){#badge{width:46px;height:46px;top:6px}h1{line-height:34px}}
 </style>
 </head>
 <body>
 <header>
+  <img id="badge" src="badge.svg" alt="Boeing Experimental Flight Test badge" title="Unofficial family page, not affiliated with Boeing">
   <h1>Flight replay</h1>
   <a href="./">← Live map</a>
   <a href="replay3d.html" id="to3d">3D view →</a>

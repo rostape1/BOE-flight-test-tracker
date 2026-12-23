@@ -60,6 +60,9 @@ h2{font:700 13px var(--mono);color:var(--dim);margin:18px 18px 6px;letter-spacin
 .sym.left .tag::before{left:auto;right:-14px;transform:rotate(40deg);transform-origin:left}
 .leaflet-control-attribution{background:rgba(12,16,15,.8)!important;color:var(--dim)!important}
 .leaflet-control-attribution a{color:var(--dim)!important}
+/* flight-test badge, top right, sitting on the header stripe like a seal */
+#badge{position:absolute;top:8px;right:14px;width:56px;height:56px;z-index:2;filter:drop-shadow(0 1px 3px rgba(0,20,70,.45))}
+#badge{width:72px;height:72px;top:14px;right:16px}
 </style>
 <style>
 /* Livery theme: white fuselage, deep blue band, sky-blue sweep */
@@ -84,8 +87,9 @@ a{color:#0039a6}
 <body>
 <aside>
   <header>
+  <img id="badge" src="badge.svg" alt="Boeing Experimental Flight Test badge" title="Unofficial family page, not affiliated with Boeing">
     <h1>Boeing test flights</h1>
-    <p class="sub">Family watch · BOE001 to BOE004</p>
+    <p class="sub">Unofficial family watch · BOE001 to BOE004</p>
     <div id="status">Loading…</div>
   </header>
   <div id="flights"></div>

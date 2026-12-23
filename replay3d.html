@@ -53,10 +53,41 @@ body.min .panel{padding:6px 10px calc(6px + env(safe-area-inset-bottom));border-
 body.min #play{min-width:0}
 .plane{background:none;border:0}
 .plane svg{display:block;filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px #fff)}
+/* flight-test badge, top right, sitting on the header stripe like a seal */
+#badge{position:absolute;top:8px;right:14px;width:56px;height:56px;z-index:2;filter:drop-shadow(0 1px 3px rgba(0,20,70,.45))}
+@media(min-width:861px){.pick{margin-right:68px;flex:1 1 0;flex-wrap:nowrap;justify-content:flex-end}.pick>:not(select){white-space:nowrap;flex:none}}
+@media(max-width:860px){#badge{width:46px;height:46px;top:6px}h1{line-height:34px}}
+/* camera look: sun glow, gently darker corners, a little more contrast */
+#look{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,transparent 58%,rgba(6,14,34,.26) 100%)}
+#glow{position:absolute;left:-60vmax;top:-60vmax;width:120vmax;height:120vmax;opacity:0;background:radial-gradient(circle,rgba(255,250,232,.95) 0,rgba(255,240,205,.55) 3%,rgba(255,228,178,.24) 14%,rgba(255,222,170,.08) 34%,transparent 62%)}
+#map .maplibregl-canvas{filter:contrast(1.05) saturate(1.07)}
+body.cine #look{background:linear-gradient(rgba(255,214,160,.10),rgba(255,206,150,.05) 55%,rgba(20,40,80,.12)),radial-gradient(ellipse at 55% 45%,transparent 48%,rgba(6,14,34,.42) 100%)}
+body.cine header,body.cine .panel{display:none}
+body.cine{grid-template-rows:1fr;background:#05080f}
+/* arrival scene: film bars and the flight summary card */
+.bar{position:absolute;left:0;right:0;top:0;height:0;background:#05080f;z-index:4;transition:height 1s cubic-bezier(.3,0,.2,1);pointer-events:none}
+.bar.b{top:auto;bottom:0}
+body.cine .bar{height:max(5%,env(safe-area-inset-top))}
+body.cine #hide,body.cine #base,body.cine .maplibregl-control-container{opacity:0;pointer-events:none;transition:opacity .4s}
+#card{position:absolute;z-index:6;left:28px;top:50%;transform:translateY(-50%);width:310px;max-height:84%;overflow:auto;padding:18px 20px 16px;color:#fff;
+  background:rgba(8,20,48,.72);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.2);border-radius:14px;box-shadow:0 12px 40px rgba(0,10,40,.45);opacity:0;transition:opacity .8s}
+#card.on{opacity:1}
+#card .hd{display:flex;gap:12px;align-items:center;margin-bottom:12px}#card .hd img{width:44px;height:44px;flex:none}
+#card h2{margin:0;font-size:18px;line-height:1.2}#card p{margin:2px 0 0;font-size:12.5px;color:#c6d6f5}
+#card dl{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;border-top:1px solid rgba(255,255,255,.18);padding-top:12px}
+#card dl div{opacity:0;transform:translateY(8px);transition:opacity .5s,transform .5s;transition-delay:calc(var(--i)*.13s + .3s)}
+#card.on dl div{opacity:1;transform:none}
+#card dt{font-size:11.5px;color:#a9c0ea}#card dd{margin:1px 0 0;font:700 17px/1.2 var(--mono)}#card dd small{font-size:11px;font-weight:400;color:#c6d6f5}
+#card .bt{display:flex;gap:8px;margin-top:14px}#card .bt button{flex:1;white-space:nowrap;background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.35)}
+#card .bt button:first-child{background:#fff;color:var(--blue)}
+@media(max-width:700px){#card{left:10px;right:10px;width:auto;top:auto;bottom:calc(6% + 8px);transform:none;max-height:56%;padding:12px 14px}
+  #card .hd{margin-bottom:8px}#card .hd img{width:36px;height:36px}#card h2{font-size:16px}#card dl{grid-template-columns:repeat(3,1fr);gap:7px 10px;padding-top:9px}#card dd{font-size:14px}#card dt{font-size:10.5px}#card .bt{margin-top:10px}}
+@media(prefers-reduced-motion:reduce){.bar,#card,#card dl div{transition:none}}
 </style>
 </head>
 <body>
 <header>
+  <img id="badge" src="badge.svg" alt="Boeing Experimental Flight Test badge" title="Unofficial family page, not affiliated with Boeing">
   <h1>3D replay</h1>
   <a href="replay.html" id="to2d">← 2D replay</a>
   <div class="pick">
@@ -66,7 +97,7 @@ body.min #play{min-width:0}
     <label class="file">Open file…<input type="file" id="file" accept=".json,.gz,application/json,application/gzip"></label>
   </div>
 </header>
-<div id="map"><div id="alert" hidden></div><button id="base" title="Switch the ground between satellite photos and the street map">🗺 Map</button><button id="hide" aria-pressed="false" title="Full screen: only the map, Play and the time slider">⤢ Full screen</button></div>
+<div id="map"><div id="alert" hidden></div><div id="look" aria-hidden="true"><i id="glow"></i></div><div class="bar" aria-hidden="true"></div><div class="bar b" aria-hidden="true"></div><section id="card" aria-label="Flight summary" hidden></section><button id="base" title="Switch the ground between satellite photos and the street map">🗺 Map</button><button id="hide" aria-pressed="false" title="Full screen: only the map, Play and the time slider">⤢ Full screen</button></div>
 <section class="panel">
   <div class="ctl">
     <button id="play" disabled>▶ Play</button>
@@ -74,6 +105,7 @@ body.min #play{min-width:0}
     <label>Speed <select id="speed" title="Replay speed: 1× is real time"><option>1</option><option>10</option><option>30</option><option selected>60</option><option>120</option><option>300</option></select>×</label>
     <label>View <select id="view"><option value="chase" selected>Chase</option><option value="side">Side</option><option value="top">Above</option><option value="free">Free</option></select></label>
     <button id="voice" aria-pressed="false" title="Spoken alerts (approximate): bank angle past 40°, and height callouts on the final approach. Synthesized voice, typical airliner settings; the 777X's own settings are not public.">🔇 Alerts</button>
+    <button id="arr" hidden title="Watch the plane at its parking spot, with a summary of the flight. The stairs and the door opening are an illustration, not recorded.">🎬 Arrival</button>
     <button id="shad" aria-pressed="true" title="Sun shadows on the plane, and the plane's shadow on the ground when it is low. Turn off if the replay stutters.">◐ Shadows on</button>
     <button id="share" title="Share a link that opens this flight at this moment, in this view">🔗 Share</button>
     <button id="more" aria-expanded="false" title="Show the flight readout and moments; tap the map to fold them again">▾ Expand</button>
@@ -99,6 +131,7 @@ maplibregl.addProtocol('usgs',async(q,ac)=>{
   for(let i=0;i<d.length;i+=4)if(white(i))d[i+3]=0;
   g.putImageData(im,0,0);return {data:await createImageBitmap(c)};
 });
+const BFI=[-122.32178, 47.50978, -122.27783, 47.55429];
 const map=new maplibregl.Map({container:'map',center:[-122.30,47.53],zoom:8,pitch:55,maxPitch:85,
   canvasContextAttributes:{antialias:true},
   attributionControl:{compact:true,customAttribution:'track data <a href="https://www.adsb.lol/">adsb.lol</a> (ODbL)'},
@@ -111,12 +144,19 @@ const map=new maplibregl.Map({container:'map',center:[-122.30,47.53],zoom:8,pitc
         attribution:'<a href="https://cloudless.eox.at">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2023), <a rel="license" href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>'},
       usgs:{type:'raster',tiles:['usgs://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}'],tileSize:256,minzoom:9,maxzoom:16,
         bounds:[-124.9,24.4,-66.9,49.0],attribution:'imagery <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">USGS National Map</a>'},
+      // Boeing Field in twice the detail (USGS NAIP aerial photos, public domain, cut into tiles in bfi/)
+      bfi:{type:'raster',tiles:[location.href.replace(/[^/]*([?#].*)?$/,'')+'bfi/{z}/{x}/{y}.webp'],tileSize:512,minzoom:15,maxzoom:17,bounds:BFI},
+      // building shapes and heights from OpenStreetMap (a height that nobody has mapped is a guess of about 5 m)
+      ofm:{type:'vector',url:'https://tiles.openfreemap.org/planet',attribution:'<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a>'},
       dem:{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:13,
         attribution:'terrain <a href="https://registry.opendata.aws/terrain-tiles/">AWS Terrain Tiles</a>'},
       shade:{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:13}},
     layers:[{id:'osm',type:'raster',source:'osm',paint:{'raster-saturation':-0.25},layout:{visibility:'none'}},
-      {id:'s2',type:'raster',source:'s2',paint:{'raster-brightness-min':.12,'raster-saturation':-.1}},{id:'usgs',type:'raster',source:'usgs',minzoom:9},
-      {id:'shade',type:'hillshade',source:'shade',paint:{'hillshade-exaggeration':0.15}}],
+      {id:'s2',type:'raster',source:'s2',paint:{'raster-brightness-min':.12,'raster-saturation':-.1}},{id:'usgs',type:'raster',source:'usgs',minzoom:9},{id:'bfi',type:'raster',source:'bfi',minzoom:14},
+      {id:'shade',type:'hillshade',source:'shade',paint:{'hillshade-exaggeration':0.15}},
+      {id:'buildings',type:'fill-extrusion',source:'ofm','source-layer':'building',minzoom:13.5,filter:['all',['!=',['get','hide_3d'],true],['<',['coalesce',['get','render_height'],5],120]],
+        paint:{'fill-extrusion-color':['coalesce',['get','colour'],'#d3d2cd'],'fill-extrusion-height':['coalesce',['get','render_height'],5],
+          'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.95}}],
     terrain:{source:'dem',exaggeration:1},
     sky:{'sky-color':'#6fa8ee','horizon-color':'#e6eefa','fog-color':'#eef3fa','sky-horizon-blend':0.6,'horizon-fog-blend':0.7,'fog-ground-blend':0.7}}});
 map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'top-left');
@@ -127,12 +167,13 @@ map.on('zoom',()=>{if(typeof planeAt!=='undefined'&&planeAt){const mpp=40075016.
 // ---- a simple 777-9, built from basic shapes (metres; x = right wing, y = up, nose toward -z) ----
 function make777(){
   // Boeing 777-9 in metres: x right, y up, nose at -z. Lofted from cross-sections and merged to one mesh per colour.
-  // Published: length 76.7, span 71.8 (64.8 folded), height 19.5, fan 3.4 across, nacelle 4.67 across. The rest is by eye.
+  // Published: length 76.7, span 71.8 (64.8 folded), height 19.5, fan 3.4 across, nacelle 4.67 across. 
+  // Paint, doors and tail were matched to photos of N779XW by eye; no maker's emblem.
   const g=new THREE.Group(),D2=THREE.DoubleSide,M=(c,o)=>new THREE.MeshLambertMaterial({color:c,...o}),over={polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2};
   const white=M(0xf3f5f9),blue=M(0x12398f),sky=M(0x48c0ee),finc=M(0x2b9be0),grey=M(0xccd2da),dark=M(0x1d2430,over),line=M(0xa3acb9,over),
-    silver=M(0xa6afbb),black=M(0x14181f),fan=M(0x596270,{side:D2}),tyre=M(0x22262c),strut=M(0xc4cad3);
-  // everything hangs on b, whose y=0 is the fuselage axis: 5.75 m above the ground, which is at y=-7.4
-  const b=new THREE.Group(),gear=new THREE.Group(),GY=-5.75;b.position.y=-1.65;gear.position.y=-1.65;gear.name='gear';g.add(b,gear);g.userData.gear=gear;
+    silver=M(0xa6afbb),black=M(0x14181f),nac=M(0xdcdfe3),lip=M(0x9da2aa),rim=M(0xeef1f4),fan=M(0x2a2f37,{side:D2}),tyre=M(0x22262c),strut=M(0xc4cad3);
+  // everything hangs on b, whose y=0 is the fuselage axis: 5.35 m above the ground, which is at y=-7.4
+  const b=new THREE.Group(),gear=new THREE.Group(),GY=-5.35;b.position.y=-2.05;gear.position.y=-2.05;gear.name='gear';g.add(b,gear);g.userData.gear=gear;
   const lerp=(p,q,f)=>p+(q-p)*f,seq=(n,f)=>Array.from({length:n+1},(_,i)=>f(i/n,i)),each=f=>[-1,1].forEach(f);
   // smooth curve through a table of rows [key,a,b,...] without overshoot (monotone cubic); returns [a,b,...]
   const curve=(T,k)=>{let i=0;while(i<T.length-2&&k>T[i+1][0])i++;const h=T[i+1][0]-T[i][0],f=Math.min(1,Math.max(0,(k-T[i][0])/h));
@@ -158,40 +199,44 @@ function make777(){
     }};
   const patch=(mat,f,nu,nv,ref,o)=>skin(mat,seq(nv,v=>seq(nu,u=>f(u,v))),{ref,...o});
   // ---- fuselage: distance from the nose -> top, bottom, half width (keyed by square root, so the nose is round)
-  const L0=-38.3,BODY=[[0,-.95,-.95,0],[.3,-.3,-1.6,.76],[.8,.14,-1.97,1.25],[1.5,.54,-2.27,1.68],[2.3,.95,-2.5,2.03],[3.2,1.58,-2.69,2.31],[4,2.03,-2.82,2.52],[5,2.42,-2.93,2.73],
-    [6.5,2.79,-3.04,2.9],[8.5,3.03,-3.1,3.06],[11,3.1,-3.1,3.1],[52,3.1,-3.1,3.1],[56,3.1,-2.87,3.08],[60,3.1,-2.32,2.96],[64,3.07,-1.5,2.62],[68,2.98,-.55,2.06],[71,2.86,.18,1.47],[73.6,2.72,.8,.88],[75.2,2.6,1.15,.44],[76,2.5,1.36,.2],[76.2,2.36,1.5,.1]]
+  const L0=-38.3,BODY=[[0,-.98,-.98,0],[.3,-.44,-1.52,.7],[.8,-.08,-1.87,1.14],[1.5,.29,-2.17,1.54],[2.3,.66,-2.41,1.88],[3.2,1.17,-2.61,2.18],[4,1.63,-2.76,2.41],[5,2.1,-2.9,2.63],[6.5,2.57,-3.03,2.87],[8.5,2.92,-3.1,3.04],[10.5,3.06,-3.1,3.1],[12.5,3.1,-3.1,3.1],[52,3.1,-3.1,3.1],[56,3.1,-2.87,3.08],[60,3.1,-2.32,2.96],[64,3.07,-1.5,2.62],[68,2.98,-.55,2.06],[71,2.86,.18,1.47],[73,2.72,.7,.88],[74.3,2.62,.95,.46],[75,2.55,1.05,.22],[75.2,2.45,1.15,.12]]
     .map(([s,...r])=>[Math.sqrt(s),...r]);
   const sec=s=>{const [t,o,w]=curve(BODY,Math.sqrt(Math.max(0,s)));return[(t+o)/2,(t-o)/2,w]};      // middle height, half height, half width
-  const PH=[0,8,16,24,32,40,48,56,63,70,77,83,90,98,106,114,122,130,138,146,154,162,171,180],RING=[...PH,...PH.slice(0,-1).reverse().map(a=>360-a)];
-  const LS=[0,.02,.08,.18,.32,.5,.75,1.05,1.4,1.8,2.2,2.6,3,3.4,3.8,4.3,4.9,5.6,6.5,7.5,8.5,9.7,11,20,30,40,52,54,56,58,60,62,64,66,68,69.5,71,72.4,73.6,74.5,75.2,75.7,76,76.2];
-  const skinCol=j=>{const a=Math.min(RING[j],RING[j+1]),m=a>=180?360-Math.max(RING[j],RING[j+1]):a;return m<77?white:m<83?sky:blue};
-  const ring=s=>{const [y,h,w]=sec(s);return RING.map(a=>[w*Math.sin(a*DEG),y+h*Math.cos(a*DEG),L0+s])};
-  skin(skinCol,[...LS.map(ring),RING.map(()=>[0,1.93,L0+76.22])],{ref:[0,0,0]});
+  // paint: height of the top of the dark blue, and width of the light-blue sweep above it, along the length
+  const PAINT=[[0,-.55,0],[.6,-.57,0],[1.5,-.56,.03],[3,-.42,.2],[5,-.2,.5],[7.5,.17,.85],[9.5,.28,.75],[12.5,.33,.5],[17,.33,.03],[22,.33,0],[56,.33,0],[62,.4,0],[66,.65,0],[70,1,0],[73,1.25,0],[75.2,1.6,0]];
+  const HI=11,LO=13,HALF=HI+LO+1,line2=s=>{const [y,h]=sec(s),[p,w]=curve(PAINT,s),a=v=>Math.acos(Math.max(-1,Math.min(1,(v-y)/h)))/DEG;return[a(p+w),a(p)]};
+  const LS=[0,.02,.08,.18,.32,.5,.75,1.05,1.4,1.8,2.2,2.6,3,3.4,3.8,4.3,4.9,5.6,6.5,7.5,8.5,9.7,11,12.5,14.5,17,20,30,40,52,54,56,58,60,62,64,66,68,69.5,71,72,73,73.7,74.3,74.7,75,75.2];
+  const skinCol=j=>{const k=j<HALF?j:2*HALF-1-j;return k<HI?white:k===HI?sky:blue};
+  const ringA=s=>{const [p,q]=line2(s),h=[...seq(HI,f=>f*p),...seq(LO,f=>q+(180-q)*f)];return[...h,...h.slice(0,-1).reverse().map(a=>360-a)]};
+  const ring=s=>{const [y,h,w]=sec(s);return ringA(s).map(a=>[w*Math.sin(a*DEG),y+h*Math.cos(a*DEG),L0+s])};
+  skin(skinCol,[...LS.map(ring),ring(0).map(()=>[0,1.85,L0+75.22])],{ref:[0,0,0]});
   const side=(sd,z,y,off=.03)=>{const [c,h,w]=sec(z-L0);return[sd*(w*Math.sqrt(Math.max(0,1-((y-c)/h)**2))+off),y,z]};  // point on the body side
-  const DOORS=[-31.2,-19.2,-5.4,10.2,23.4];
+  const WY=.56,DOORS=[-31.2,-15.4,-4.6,11.4,22.4];
   each(sd=>{
-    for(let z=-28.9;z<22.4;z+=.533)if(!DOORS.some(d=>Math.abs(z-d)<.85))patch(dark,(u,v)=>side(sd,z+(u-.5)*.27,1.02+(v-.5)*.4),1,1,[0,1,z]);   // cabin windows
-    for(const d of DOORS){const y0=-.62,y1=1.42,w=.55,t=.05;                                                        // door outlines and their small window
-      each(e=>{patch(line,(u,v)=>side(sd,d+e*w+(u-.5)*t,lerp(y0,y1,v)),1,8,[0,.4,d]);patch(line,(u,v)=>side(sd,lerp(d-w,d+w,u),(e<0?y0:y1)+(v-.5)*t),1,1,[0,.4,d])});
-      patch(dark,(u,v)=>side(sd,d+(u-.5)*.2,1.02+(v-.5)*.3),1,1,[0,1,d]);}
+    for(let z=-28.9;z<21.6;z+=.533)if(!DOORS.some(d=>Math.abs(z-d)<.85))patch(dark,(u,v)=>side(sd,z+(u-.5)*.27,WY+(v-.5)*.4),1,1,[0,0,z]);   // cabin windows
+    for(const d of DOORS){const y0=-.8,y1=1.1,w=.55,t=.05;                                                        // door outlines and their small window
+      each(e=>{patch(line,(u,v)=>side(sd,d+e*w+(u-.5)*t,lerp(y0,y1,v)),1,8,[0,0,d]);patch(line,(u,v)=>side(sd,lerp(d-w,d+w,u),(e<0?y0:y1)+(v-.5)*t),1,1,[0,0,d])});
+      patch(dark,(u,v)=>side(sd,d+(u-.5)*.2,WY+(v-.5)*.3),1,1,[0,0,d]);}
     // flight-deck windows: three panes a side, given as seen from the front (x,y) and pushed back on to the nose
-    for(const q of[[[.05,1.02],[1.14,.99],[.05,1.78],[1.02,1.72]],[[1.22,.98],[1.97,.9],[1.1,1.71],[1.68,1.59]],[[2.04,.9],[2.44,.99],[1.75,1.58],[2.1,1.44]]])
+    for(const q of[[[.05,.74],[1.0,.71],[.05,1.33],[.9,1.27]],[[1.08,.7],[1.72,.63],[.98,1.26],[1.5,1.16]],[[1.79,.63],[2.12,.72],[1.57,1.15],[1.87,1.03]]])
       patch(dark,(u,v)=>{const [x,y]=[0,1].map(k=>lerp(lerp(q[0][k],q[1][k],u),lerp(q[2][k],q[3][k],u),v));let lo=.5,hi=11;
         for(let i=0;i<22;i++){const m=(lo+hi)/2,[c,h,w]=sec(m);if((x/w)**2+((y-c)/h)**2>1)lo=m;else hi=m}return[sd*(x+.03),y+.03,L0+hi-.03]},5,4,[0,0,L0+9]);
   });
   // wing-to-body fairing: a smooth bulge under the centre section
-  const FAIR=[[-14.5,2.2,-2.0,-2.4],[-12.5,2.8,-1.75,-3.08],[-10,3.2,-1.3,-3.42],[-6,3.42,-1.0,-3.62],[1,3.42,-1.0,-3.62],[5,3.2,-1.3,-3.45],[8,2.75,-1.8,-3.15],[10.5,2.1,-2.1,-2.6]];
-  skin(blue,seq(22,f=>{const z=lerp(-14.5,10.5,f),[w,t,o]=curve(FAIR,z);return seq(28,q=>{const a=q*2*Math.PI,p=v=>Math.sign(v)*Math.abs(v)**.72;return[w*p(Math.sin(a)),(t+o)/2+(t-o)/2*p(Math.cos(a)),z]})}));
+  const FAIR=[[-15,1.7,-2.2,-2.6],[-12.5,2.35,-1.9,-2.98],[-9,3,-1.4,-3.27],[-5,3.32,-1,-3.5],[3,3.36,-.9,-3.55],[7.5,3.28,-1,-3.5],[9.8,3,-1.3,-3.35],[10.8,2.3,-1.7,-3]];
+  const fair=(z,a,o=0)=>{const [w,t,e]=curve(FAIR,z),p=v=>Math.sign(v)*Math.abs(v)**.8;return[(w+o)*p(Math.sin(a)),(t+e)/2+((t-e)/2+o)*p(Math.cos(a)),z]};
+  skin(blue,[...seq(22,f=>seq(28,q=>fair(lerp(-15,10.8,f),q*2*Math.PI))),seq(28,()=>[0,-2.4,11.1])]);
   // ---- aerofoils: half thickness and camber at chord fraction c, and one section (upper surface back to front, then lower)
   const NC=13,CH=seq(NC,f=>(1-Math.cos(f*Math.PI))/2),thick=c=>5*(.2969*Math.sqrt(c)-.126*c-.3516*c*c+.2843*c**3-.1015*c**4);
   const foil=(at,le,ch,t,up,cam=0)=>[...[...CH].reverse().map(c=>[c,1]),...CH.slice(1).map(c=>[c,-1]),[1,1]].map(([c,e])=>{const h=ch*(e*t*thick(c)+cam*4*c*(1-c));return[at[0]+up[0]*h,at[1]+up[1]*h,le+c*ch]});
-  const edge=main=>j=>{const c=j<NC?CH[NC-1-j]:CH[Math.min(NC,j-NC+1)];return c<.075?silver:main};                    // bare-metal leading edge
+  const edge=(main,l=.075)=>j=>{const c=j<NC?CH[NC-1-j]:CH[Math.min(NC,j-NC)];return c<l?silver:main};                    // bare-metal leading edge
   // ---- wing: straight swept leading edge, trailing-edge kink at 11 m, dihedral plus an in-flight upward curve
-  const HX=32.42,wing=x=>{const k=x-2,le=-10+.7*(x-3.1),te=x<11?2.9+.07*(x-3.1):lerp(3.45,13.25,(x-11)/(HX-11));
-    return{le,ch:te-le,y:-1.72+.08*k+.0021*k*k,a:Math.atan(.08+.0042*k),t:x<11?lerp(.135,.108,x/11):lerp(.108,.09,(x-11)/21)}};
+  const HX=32.42,EX=10.5,FX=.0033,bend=x=>FX*Math.max(0,x-EX)**2;            // bend: the extra curve in flight, outboard of the engines
+  const wing=x=>{const k=x-2,le=-10+.7*(x-3.1),te=x<11?2.9+.07*(x-3.1):lerp(3.45,13.25,(x-11)/(HX-11));
+    return{le,ch:te-le,y:-1.25+.15*k+bend(x),a:Math.atan(.15+2*FX*Math.max(0,x-EX)),t:x<11?lerp(.135,.108,x/11):lerp(.108,.09,(x-11)/21)}};
   const cut=(s,x)=>{const w=wing(x);return foil([s*x,w.y],w.le,w.ch,w.t,[-s*Math.sin(w.a),Math.cos(w.a)],.012)};
   const flat=r=>r.map((_,j)=>{const m=r[Math.min(r.length-1,2*NC-Math.min(j,2*NC))];return r[j].map((v,q)=>(v+m[q])/2)});          // ring squashed to its mid line: closes an end
-  g.userData.tips=[];
+  g.userData.tips=[];const roots=[];
   each(s=>{
     skin(edge(grey),[1.2,3.1,5,7,9,11,13.5,16,18.5,21,23.5,26,28.5,30.5,HX].map(x=>cut(s,x)));
     const e=cut(s,HX),w=wing(HX);skin(line,[e,flat(e)],{ref:[0,w.y,w.le]});
@@ -200,61 +245,94 @@ function make777(){
     for(const [p,q,c] of[[3.6,10.4,.76],[11.4,23.6,.74],[24.4,31.4,.74],[4,10.2,.62],[11.6,23.4,.6]])seam(p,q,c,c);             // flaps, aileron, spoilers
     for(const [x,c,d] of[[10.4,.76,1],[11.4,.74,1],[23.6,.74,1],[24.4,.74,1],[31.4,.74,1],[4,.62,.76],[7.1,.62,.76],[10.2,.62,.76],[11.6,.6,.74],[14.5,.6,.74],[17.5,.6,.74],[20.5,.6,.74],[23.4,.6,.74]])seam(x,x,c,d);
     // folding raked tip, built flat in the plane of the wing end so it joins at 0 and folds up about the hinge
-    const root=new THREE.Group(),hinge=new THREE.Group();root.position.set(s*HX,w.y,0);root.rotation.z=s*w.a;b.add(root);root.add(hinge);hinge.userData.side=s;g.userData.tips.push(hinge);
+    const root=new THREE.Group(),hinge=new THREE.Group();root.position.set(s*HX,w.y,0);root.rotation.z=s*w.a;roots.push([root,s,w]);b.add(root);root.add(hinge);hinge.userData.side=s;g.userData.tips.push(hinge);
     const tip=(x,k=1)=>{const le=w.le+.86*x+.15*x*x,te=13.25+.47*x+.115*x*x;return foil([s*x,.012*x*x],le+(1-k)*.12,(te-le)*lerp(.8,1,k),w.t*k,[0,1],.012)};
     skin(edge(grey),[0,.6,1.2,1.8,2.4,3,3.4].map(x=>tip(x)).concat([tip(3.5,.6),tip(3.54,.02)]),{to:hinge});const c=tip(0);skin(line,[c,flat(c)],{to:hinge,ref:[s*3,0,w.le+2]});
     // flap-track fairings: slim canoes under the trailing edge
-    for(const [x,l,r] of[[7.4,5,.36],[14.6,5.4,.4],[19.6,4.8,.36],[24.4,4.2,.3]]){const q=wing(x),z1=q.le+q.ch+.9,y=q.y-q.ch*.028;
+    for(const [x,l,r] of[[8.4,5,.34],[14.4,5,.36],[17.4,4.7,.34],[20.4,4.4,.32],[23.4,4,.28]]){const q=wing(x),z1=q.le+q.ch+1.5,y=q.y-q.ch*.028;
       skin(grey,seq(12,f=>{const k=Math.sin(Math.PI*f**.8)**.6;return seq(12,a=>[s*x+r*.62*k*Math.sin(a*2*Math.PI),y-.12-.3*f+r*1.25*k*Math.cos(a*2*Math.PI),z1-l*(1-f)])}))}
     // ---- GE9X: nacelle, sixteen swept fan blades, spinner, core cowl and exhaust plug, tilted slightly nose-up
-    const EX=10.5,EY=GY+.5+2.34,EZ=-11.6,tl=.025,E=([x,y,z])=>[s*EX+x,EY+y-(z-3)*tl,EZ+z];
+    const EY=GY+.47+2.34,EZ=-11.6,tl=.025,E=([x,y,z])=>[s*EX+x,EY+y-(z-3)*tl,EZ+z];
     const lathe=(mat,prof,o={})=>skin(mat,seq(40,q=>prof.map(([z,r])=>E([r*Math.sin(q*2*Math.PI),r*Math.cos(q*2*Math.PI),z]))),{ref:E([0,0,(prof[0][0]+prof.at(-1)[0])/2]),...o});
-    const NAC=[[1.7,1.71],[.9,1.72],[.4,1.78],[.12,1.86],[0,1.96],[.05,2.05],[.22,2.13],[.55,2.21],[1.1,2.285],[1.9,2.33],[2.8,2.335],[3.8,2.28],[4.8,2.14],[5.8,1.95],[6.7,1.76],[6.7,1.73],[5.6,1.76],[4.9,1.7]];
-    lathe(j=>j>1&&j<6?silver:j>14?black:j<2?strut:white,NAC,{ref:E([0,0,900])});
-    lathe(black,[[1.75,0],[1.75,1.74]],{ref:E([0,0,5])});lathe(black,[[5,1.75],[5,0]],{ref:E([0,0,1])});
+    const NAC=[[2.3,1.71],[1.2,1.73],[.4,1.78],[.12,1.86],[0,1.96],[.05,2.05],[.22,2.13],[.55,2.21],[1.2,2.29],[1.9,2.33],[2.8,2.335],[3.8,2.28],[4.8,2.14],[5.8,1.95],[6.7,1.76],[6.7,1.73],[5.6,1.76],[4.9,1.7]];
+    lathe(j=>j>14?black:j>7?nac:j>4?lip:j>2?rim:strut,NAC,{ref:E([0,0,900])});
+    lathe(black,[[2.35,0],[2.35,1.74]],{ref:E([0,0,5])});lathe(black,[[5,1.75],[5,0]],{ref:E([0,0,1])});
     lathe(strut,[[4.9,1.12],[5.8,1.3],[6.8,1.22],[8,.95],[8.7,.8]]);lathe(black,[[8.68,.8],[8.4,.5]],{ref:E([0,0,2])});lathe(silver,[[8.2,.58],[8.9,.5],[9.6,.27],[10,0]]);
-    lathe(black,[[.62,0],[.68,.12],[.95,.36],[1.3,.52],[1.7,.6]]);
-    for(let k=0;k<16;k++)patch(u=>u?fan:silver,(u,v)=>{const r=lerp(.5,1.69,v),a=k*Math.PI/8+.32*v*v-.1*v+(u<.12?u*3:u)*lerp(.34,.3,v),tw=lerp(.55,.22,v);return E([r*Math.sin(a),r*Math.cos(a),1.12+tw*u+.12*Math.sin(v*3)])},6,7,E([0,0,9]));
-    patch(white,(u,v)=>{const a=v*4.2,z=lerp(.72,1.25,v),r=lerp(.16,.5,v**.8)+.02;return E([r*Math.sin(a+u*.35),r*Math.cos(a+u*.35),z-.03])},1,14,E([0,0,3]));   // spiral on the spinner
+    lathe(black,[[1.22,0],[1.28,.12],[1.55,.36],[1.9,.52],[2.3,.6]]);
+    for(let k=0;k<16;k++)patch(u=>u?fan:rim,(u,v)=>{const r=lerp(.5,1.69,v),a=k*Math.PI/8+.32*v*v-.1*v+(u<.12?u*3:u)*lerp(.34,.3,v),tw=lerp(.55,.22,v);return E([r*Math.sin(a),r*Math.cos(a),1.72+tw*u+.12*Math.sin(v*3)])},6,7,E([0,0,9]));
+    patch(white,(u,v)=>{const a=v*4.2,z=lerp(1.32,1.85,v),r=lerp(.16,.5,v**.8)+.02;return E([r*Math.sin(a+u*.35),r*Math.cos(a+u*.35),z-.03])},1,14,E([0,0,3]));   // spiral on the spinner
     // pylon: from the top of the nacelle back under the wing
-    const PY=[[-10,.04,-.8,-1.3],[-8.6,.2,-.5,-1.6],[-6.5,.32,-.52,-2],[-4.6,.36,-.66,-2.2],[-2.6,.36,-.82,-2.3],[-.8,.3,-.9,-1.75],[.6,.18,-.92,-1.25],[1.6,.08,-.92,-1.02]];
-    skin(white,seq(20,f=>{const z=lerp(-10,1.6,f),[h,t,o]=curve(PY,z);return seq(20,q=>{const a=q*2*Math.PI,p=v=>Math.sign(v)*Math.abs(v)**.5;return[s*EX+h*p(Math.sin(a)),(t+o)/2+(t-o)/2*p(Math.cos(a)),z]})}));
+    const PY=[[-10,.04,-.4,-.9],[-8.6,.2,0,-1.2],[-6.5,.32,.1,-1.6],[-4.6,.36,.02,-1.8],[-2.6,.36,-.02,-1.85],[-.8,.3,-.05,-1.2],[.6,.18,-.05,-.5],[1.6,.08,0,-.1]];
+    skin(nac,seq(20,f=>{const z=lerp(-10,1.6,f),[h,t,o]=curve(PY,z);return seq(20,q=>{const a=q*2*Math.PI,p=v=>Math.sign(v)*Math.abs(v)**.5;return[s*EX+h*p(Math.sin(a)),(t+o)/2+(t-o)/2*p(Math.cos(a)),z]})}));
     // stabiliser: 21.5 m span, swept, a little dihedral
     const st=(x,k=1)=>{const f=(x-1)/9.75,le=lerp(28.6,35.9,f)+(1-k)*.2,te=lerp(35.9,38.35,f);return foil([s*x,1.15+(x-1)*.12],le,te-le,.095*k,[-s*.12,.993])};
     skin(edge(grey),[.4,2,4.5,7,9,10.2,10.55].map(x=>st(x)).concat([st(10.7,.6),st(10.75,.02)]));
   });
   // ---- fin: leading edge swept 45 degrees; h is height above the root at y=2.9, top at 19.5 m above the ground
-  const FH=10.88,FY=2.9,fin=h=>({le:24.9+h*.985-Math.max(0,1.3-h)*.5,te:34+h*.4}),finT=(z,h)=>{const {le,te}=fin(h),c=Math.min(1,Math.max(0,(z-le)/(te-le)));return(te-le)*.095*thick(c)};
-  const finRows=[-1,0,.7,1.4,2.8,4.4,6,7.6,9,10.2,10.6].map(h=>[h,1]).concat([[10.8,.6],[FH,.02]]).map(([h,k])=>{const {le,te}=fin(h);return foil([0,FY+h],le+(1-k)*.25,te-le-(1-k)*.25,.095*k,[1,0])});
-  let finMat=finc;
-  const doc=typeof document!=='undefined',tex=(w,h,draw)=>{const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'));const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t};
-  if(doc)finMat=new THREE.MeshLambertMaterial({map:tex(512,512,x=>{ // painted fin: blue fading lighter at the root, a halftone of lighter dots
-    const W=512,H=512,gr=x.createLinearGradient(W,0,0,H);gr.addColorStop(0,'#1452b4');gr.addColorStop(1,'#2a86da');x.fillStyle=gr;x.fillRect(0,0,W,H);x.fillStyle='rgba(120,190,245,.55)';
-    for(let y=10,o=0;y<H;y+=20,o=10-o)for(let q=o;q<W;q+=20){x.beginPath();x.arc(q,y,2+6*Math.min(1,q/W*.6+y/H*.6),0,7);x.fill()}})});
-  skin(finMat,finRows);
+  const FH=11.28,FY=2.9,fin=h=>({le:24.4+h*1.03-Math.max(0,1.3-h)*.4+Math.max(0,h-10.4)**2*1.1,te:33.85+h*.4}),finT=(z,h)=>{const {le,te}=fin(h),c=Math.min(1,Math.max(0,(z-le)/(te-le)));return(te-le)*.095*thick(c)};
+  const finRows=[-1,0,.7,1.4,2.8,4.4,6,7.6,9,10.3,10.7,11].map(h=>[h,1]).concat([[11.18,.6],[FH,.02]]).map(([h,k])=>{const {le,te}=fin(h);return foil([0,FY+h],le+(1-k)*.25,te-le-(1-k)*.25,.095*k,[1,0])});
+  let finMat=finc;const FB=.9,FT=FY+FH;                                                            // fin paint covers y from FB to FT
+  const doc=typeof document!=='undefined',tex=(w,h,draw)=>{const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t};
+  if(doc)finMat=new THREE.MeshLambertMaterial({map:tex(1024,896,(x,W,H)=>{ // painted fin: royal blue to azure, with round dots that grow and merge towards the trailing edge
+    const gr=x.createLinearGradient(W*.15,H*.35,W*.85,H*.75);gr.addColorStop(0,'#0d49b4');gr.addColorStop(.55,'#0f66c8');gr.addColorStop(1,'#1187d8');x.fillStyle=gr;x.fillRect(0,0,W,H);
+    const P=40;for(let y=0,o=0;y<H+P;y+=P*.62,o=P/2-o)for(let q=o;q<W+P;q+=P){const f=Math.min(1,Math.max(0,.25+(q/W-.72*(1-y/H))*.95));x.fillStyle=`rgba(${30+f*10|0},${150+f*25|0},${232},.9)`;x.beginPath();x.ellipse(q,y,P*(.2+.27*f),P*(.24+.3*f),.5,0,7);x.fill()}})});
+  skin(edge(finMat,.004),finRows);
+  // the fin's blue spreads down over the top of the tail
+  skin(finMat,seq(26,v=>{const f=v**1.7,z=lerp(22.9,37,f),[c,h,w]=sec(z-L0),lo=curve(PAINT,z-L0)[0]+.42,top=(c+h),y=top-(top-lo)*Math.min(1,Math.sqrt(1-(1-Math.min(1,f*5))**2)),e=Math.acos(Math.max(-1,Math.min(1,(y-c)/h)));
+    return seq(16,q=>{const a=(q*2-1)*e;return[(w+.03)*Math.sin(a),c+(h+.03)*Math.cos(a),z]})}),{ref:[0,1,30]});
   // merge: one mesh per colour and group
   for(const [to,bag] of bags)for(const [mat,o] of bag){const q=new THREE.BufferGeometry();q.setAttribute('position',new THREE.Float32BufferAttribute(o.p,3));q.setAttribute('normal',new THREE.Float32BufferAttribute(o.n,3));q.setIndex(o.i);
-    if(mat===finMat&&doc)q.setAttribute('uv',new THREE.Float32BufferAttribute(o.p.flatMap((v,i)=>i%3===2?[(v-24)/14.6,(o.p[i-1]-FY)/FH]:[]),2));
+    if(mat===finMat&&doc)q.setAttribute('uv',new THREE.Float32BufferAttribute(o.p.flatMap((v,i)=>i%3===2?[(v-22.8)/16,(o.p[i-1]-FB)/(FT-FB)]:[]),2));
     const m=new THREE.Mesh(q,mat);if(mat===finMat)m.userData.arColor='#2b9be0';if(mat===line)m.userData.noAR=true;to.add(m)}                     // the AR model gets a plain blue fin
-  if(doc){ // plain-type lettering that follows the surface, one mesh per text for both sides
-    const font='system-ui,Helvetica,Arial,sans-serif',type=(t,f,c,x,y,sp)=>k=>{k.fillStyle=c;k.font=f+font;k.textAlign='center';k.textBaseline='middle';if(sp&&'letterSpacing' in k)k.letterSpacing=sp;k.fillText(t,x,y)};
-    const decal=(map,order,f)=>{const p=[],uv=[],ix=[],U=24,W=8;
-      each(sd=>{const o=p.length/3;for(let j=0;j<=W;j++)for(let i=0;i<=U;i++){p.push(...f(sd,(i/U-.5),j/W-.5));uv.push(i/U,j/W);if(i<U&&j<W){const a=o+j*(U+1)+i;ix.push(a,a+1,a+U+1,a+1,a+U+2,a+U+1)}}});
-      const q=new THREE.BufferGeometry();q.setAttribute('position',new THREE.Float32BufferAttribute(p,3));q.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));q.setIndex(ix);
-      const m=new THREE.Mesh(q,new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false,...over}));m.renderOrder=order;m.userData.noAR=true;b.add(m)};
-    const onFin=(sd,z,h)=>[sd*(finT(z,h)+.03),FY+h,z];
-    decal(tex(1024,192,type('BOEING','800 150px ','#fff',512,100,'14px')),2,(sd,u,v)=>side(sd,-25.2-sd*u*9.6,-.72+v*1.8,.035));                // white on the blue forward body
-    decal(tex(320,512,type('9','900 560px ','rgba(110,215,250,.92)',160,270)),1,(sd,u,v)=>onFin(sd,34.15-sd*u*3.6+v*2.4,6.2+v*6));              // big light-blue 9
-    decal(tex(512,128,type('777-9','italic 800 96px ','#fff',256,66)),2,(sd,u,v)=>onFin(sd,31.6-sd*u*6.8,2.1+v*1.7));                         // the model name in front of it
+  if(doc){ // stripes and plain-type lettering that follow the surface: one mesh per picture for both sides
+    const decal=(map,order,f,U=24,W=8,sides=[-1,1],flip)=>{const p=[],uv=[],ix=[];
+      sides.forEach(sd=>{const o=p.length/3;for(let j=0;j<=W;j++)for(let i=0;i<=U;i++){p.push(...f(sd,i/U-.5,j/W-.5));uv.push(flip&&sd>0?1-i/U:i/U,j/W);if(i<U&&j<W){const a=o+j*(U+1)+i;ix.push(a,a+1,a+U+1,a+1,a+U+2,a+U+1)}}});
+      const q=new THREE.BufferGeometry();q.setAttribute('position',new THREE.Float32BufferAttribute(p,3));q.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));q.setIndex(ix);q.computeVertexNormals();
+      const m=new THREE.Mesh(q,new THREE.MeshLambertMaterial({map,transparent:true,depthWrite:false,...over}));m.renderOrder=order;m.userData.noAR=true;b.add(m)};
+    // one line of bold type stretched to fill its picture, so it looks alike whatever font the device has
+    const word=(w,h,t,col,shade)=>tex(w,h,x=>{x.font='italic 900 200px "Helvetica Neue",Helvetica,Arial,sans-serif';const m=x.measureText(t),l=m.actualBoundingBoxLeft,a=m.actualBoundingBoxAscent,p=shade?h*.07:3;
+      x.setTransform((w-2*p)/(l+m.actualBoundingBoxRight),0,0,(h-2*p)/(a+m.actualBoundingBoxDescent),p,p);if(shade){x.fillStyle=shade;x.fillText(t,l+5,a+9)}x.fillStyle=col;x.fillText(t,l,a)});
+    const clamp=(v,a,z)=>Math.min(z,Math.max(a,v)),onFin=(sd,z,h)=>{const {le,te}=fin(h);z=clamp(z,le+.04,te-.02);return[sd*(finT(z,h)+.03),FY+h,z]};
+    decal(word(1024,160,'BOEING','#eef2f6'),2,(sd,u,v)=>side(sd,-26.3-sd*u*8.1,-1.03+v*.95,.035));
+    decal(word(1024,320,'777X','#cfd3d6'),2,(sd,u,v)=>fair(-1.8-u*14,Math.PI-v*1.25,.05),24,8,[1]);                                                            // under the belly fairing
+    // pinstripes from the wing root to the tail: white lines that thin out downwards into the blue
+    decal(tex(1024,256,(x,W,H)=>{const n=15,z=v=>(v+14)/46*W;for(let k=0;k<n;k++){const f=k/(n-1),y=(k+.5)*H/n,t=H/n*lerp(.84,.3,Math.min(1,f*1.7)),a=z(-14+f*2.2),e=z(28-f*8);
+        const g=x.createLinearGradient(a,0,e,0),c=f<.27?'238,243,247':'92,190,222',o=lerp(1,.45,f*f);g.addColorStop(0,`rgba(70,185,228,${o})`);g.addColorStop(.3,`rgba(${c},${o})`);g.addColorStop(.7,`rgba(${c},${o})`);g.addColorStop(1,`rgba(${c},0)`);
+        x.fillStyle=g;x.beginPath();x.moveTo(a,y);x.lineTo(a+24,y-t/2);x.lineTo(e,y-t/2);x.lineTo(e,y+t/2);x.lineTo(a+24,y+t/2);x.fill()}}),1,(sd,u,v)=>{const z=9-sd*u*46,s=z-L0,[c,h,w]=sec(s),p=line2(s)[1],y=curve(PAINT,s)[0]-(.5-v)*2.9,a=Math.min(158*DEG,Math.max(p*DEG,Math.acos(Math.max(-1,Math.min(1,(y-c)/h)))));return[sd*(w+.03)*Math.sin(a),c+(h+.03)*Math.cos(a),z]},46,8,[-1,1],true);
+    // the pale 9: its bowl fills the fin from edge to edge and the tail curls down to the root (drawn from the port side; 1 unit = 1/58.7 m)
+    decal(tex(420,500,x=>{x.translate(-120,-160);x.fillStyle='rgba(98,205,243,.93)';x.beginPath();x.moveTo(163,330);x.bezierCurveTo(168,235,240,178,335,180);x.bezierCurveTo(440,184,492,290,490,400);x.bezierCurveTo(486,480,455,560,425,602);x.bezierCurveTo(405,632,385,642,350,642);
+      x.bezierCurveTo(275,640,205,600,178,512);x.lineTo(243,512);x.bezierCurveTo(268,560,320,575,355,560);x.bezierCurveTo(395,535,412,490,415,430);x.bezierCurveTo(395,465,360,479,322,478);x.bezierCurveTo(230,474,160,420,163,330);x.closePath();
+      x.ellipse(326,328,80,93,.12,0,7);x.fill('evenodd')}),1,(sd,u,v)=>{const h=(650-410+v*500)/58.7,z=34+(330+u*420-400)/58.7;return onFin(sd,sd<0?z:66.1-z+.35*(h-5),h)},28,24);
+    decal(word(512,160,'777','#ffffff','#16305e'),2,(sd,u,v)=>onFin(sd,(sd<0?31.1:30.3)-sd*u*5.6,1.55+v*1.7));
   }
+  // the front left door as a separate panel that can open (made only when the arrival scene needs it)
+  g.userData.makeDoor=()=>{
+    const d=DOORS[0],y0=-.8,y1=1.1,w=.53,gr=new THREE.Group(),hole=new THREE.Group();gr.position.y=hole.position.y=b.position.y;
+    const sheet=(to,m,za,zb,ya,yb,off)=>{const P=[],I=[],n=10;
+      for(let i=0;i<=n;i++)for(let j=0;j<=4;j++){const z=lerp(za,zb,j/4),lo=ya.call?ya(z):ya,hi=yb.call?yb(z):yb;P.push(...side(-1,z,lerp(lo,hi,i/n),off))}
+      for(let i=0;i<n;i++)for(let j=0;j<4;j++){const a=i*5+j;I.push(a,a+1,a+5,a+1,a+6,a+5)}
+      const q=new THREE.BufferGeometry();q.setAttribute('position',new THREE.Float32BufferAttribute(P,3));q.setIndex(I);q.computeVertexNormals();to.add(new THREE.Mesh(q,m))};
+    const top=z=>curve(PAINT,z-L0)[0],sw=z=>{const [p,h]=curve(PAINT,z-L0);return Math.min(y1,p+h)},two=m=>{const c=m.clone();c.side=D2;return c};
+    sheet(hole,new THREE.MeshBasicMaterial({color:0x2b2620}),d-w,d+w,y0,y1,.045);                 // the open doorway, lit warm from inside
+    sheet(hole,new THREE.MeshBasicMaterial({color:0xffe2b0}),d-w+.1,d+w-.1,y0+.12,y1-.1,.055);
+    sheet(hole,new THREE.MeshBasicMaterial({color:0xc9a06a}),d-w+.1,d+w-.1,y0+.05,y0+.16,.06);
+    sheet(gr,two(blue),d-w,d+w,y0,top,.07);sheet(gr,two(sky),d-w,d+w,top,sw,.07);sheet(gr,two(white),d-w,d+w,sw,y1,.07);
+    sheet(gr,dark,d-.1,d+.1,WY-.15,WY+.15,.085);
+    sheet(gr,line,d-w,d-w+.05,y0,y1,.08);sheet(gr,line,d+w-.05,d+w,y0,y1,.08);
+    return {panel:gr,hole,z:d,sill:y0+b.position.y,x:side(-1,d,y0,0)[0]}};
+  // wing bend for the viewer: 1 in flight, 0 parked. Everything outboard of the engines moves, tips included
+  let flex=1;const wings=b.children.filter(m=>m.isMesh&&!m.material.map).map(m=>[m.geometry.attributes.position,m.geometry.attributes.position.array.slice()]);
+  g.userData.setFlex=f=>{if(Math.abs(f-flex)<.004&&f%1||f===flex)return;flex=f;
+    for(const [a,o] of wings){for(let i=0;i<o.length;i+=3){const d=Math.abs(o[i])-EX;if(d>0)a.array[i+1]=o[i+1]-(1-f)*FX*d*d}a.needsUpdate=true}
+    for(const [r,s,w] of roots){r.position.y=w.y-(1-f)*bend(HX);r.rotation.z=s*Math.atan(Math.tan(w.a)-(1-f)*2*FX*(HX-EX))}};
   // ---- landing gear (shown near the ground by the replay): two 6-wheel bogies and a 2-wheel nose gear, tyres on GY
   const parts=new Map(),gp=(geo,mat,x,y,z,rx=0,rz=0)=>{const q=geo.toNonIndexed();q.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx,0,rz)).setPosition(x,y,z));if(!parts.has(mat))parts.set(mat,[]);parts.get(mat).push(q)};
   const post=(r,x,y0,z0,x1,y1,z1)=>{const d=V.set(x1-x,y1-y0,z1-z0),l=d.length();gp(new THREE.CylinderGeometry(r,r,l,10),strut,(x+x1)/2,(y0+y1)/2,(z0+z1)/2,Math.atan2(d.z,d.y),-Math.atan2(d.x,Math.hypot(d.y,d.z)))};
   const wheel=(r,w,x,z)=>{const p=[[r*.55,-w/2],[r*.88,-w/2],[r,-w*.3],[r,w*.3],[r*.88,w/2],[r*.55,w/2]].map(([a,c])=>new THREE.Vector2(a,c));gp(new THREE.LatheGeometry(p,20),tyre,x,GY+r,z,0,Math.PI/2);gp(new THREE.CylinderGeometry(r*.56,r*.56,w*.8,14),strut,x,GY+r,z,0,Math.PI/2)};
   each(s=>{const x=s*5.49,z=.6;
-    post(.24,x,GY+.8,z,x,-1.6,z);post(.13,x,-3.6,z,x-s*3.2,-2.3,z);post(.11,x,-3.9,z,x,-1.3,z-3);gp(new THREE.BoxGeometry(.3,.32,3.4),strut,x,GY+.72,z);
+    post(.24,x,GY+.8,z,x,-.7,z);post(.13,x,-3.6,z,x-s*3.2,-2.1,z);post(.11,x,-3.9,z,x,-.8,z-3);gp(new THREE.BoxGeometry(.3,.32,3.4),strut,x,GY+.72,z);
     for(const dz of[-1.47,0,1.47]){gp(new THREE.CylinderGeometry(.09,.09,1.5,8),strut,x,GY+.66,z+dz,0,Math.PI/2);for(const dx of[-.7,.7])wheel(.66,.5,x+dx,z+dz)}
-    gp(new THREE.BoxGeometry(.07,2.3,2),white,x+s*.55,-2.75,z);                                                                      // leg door
+    gp(new THREE.BoxGeometry(.07,2.7,2),white,x+s*.55,-2.15,z);                                                                      // leg door
     post(.13,s*.42,GY+.54,-32.4,0,GY+.54,-32.4);wheel(.54,.4,s*.42,-32.4);gp(new THREE.BoxGeometry(.06,.95,2.6),blue,s*.72,-3.2,-31.2)}); // nose wheels and doors
   post(.16,0,GY+.5,-32.4,0,-2.4,-32.2);post(.09,0,-4.3,-32.4,0,-2.7,-30.4);
   for(const [mat,l] of parts){const q=new THREE.BufferGeometry();for(const k of['position','normal'])q.setAttribute(k,new THREE.Float32BufferAttribute(l.flatMap(o=>Array.from(o.attributes[k].array)),3));gear.add(new THREE.Mesh(q,mat))}
@@ -291,10 +369,12 @@ function applySun(s){
   let i=0;while(i<SKY.length-2&&el>SKY[i+1][0])i++;
   const A=SKY[i],B=SKY[i+1],f=Math.max(0,Math.min(1,(el-A[0])/(B[0]-A[0]))),m=(k)=>A[k]+(B[k]-A[k])*f;
   map.setSky({'sky-color':mixC(A[1],B[1],f),'horizon-color':mixC(A[2],B[2],f),'fog-color':mixC(A[3],B[3],f),
-    'sky-horizon-blend':.6,'horizon-fog-blend':.7,'fog-ground-blend':.7});
-  for(const l of['osm','s2','usgs'])map.setPaintProperty(l,'raster-brightness-max',m(4));
+    'sky-horizon-blend':.7,'horizon-fog-blend':.75,'fog-ground-blend':.35});
+  city.haze.uHaze.value.set(mixC(A[3],B[3],f));for(const q of city.mats)q.emissiveIntensity=Math.max(0,Math.min(1,(3-el)/7));
+  for(const l of['osm','s2','usgs','bfi'])map.setPaintProperty(l,'raster-brightness-max',m(4));
   map.setPaintProperty('shade','hillshade-illumination-direction',Math.round(az)%360);
   const col=new THREE.Color(A[5]).lerp(new THREE.Color(B[5]),f),e=Math.max(el,3)*DEG,a=az*DEG;
+  map.setLight({anchor:'map',position:[1.5,az,90-Math.max(el,3)],color:'#'+col.getHexString(),intensity:.45*m(4)});   // buildings
   sunEl=el;sunDir.set(Math.sin(a)*Math.cos(e),Math.sin(e),-Math.cos(a)*Math.cos(e));
   for(const [amb,dir] of LIGHTS){amb.intensity=m(7);dir.intensity=m(6);dir.color.copy(col);dir.position.copy(sunDir)}
 }
@@ -334,6 +414,70 @@ function placeShadow(ll,alt){
   sunLight.position.copy(sunDir).multiplyScalar(D);
   L.left=L.bottom=-H;L.right=L.top=H;L.near=1;L.far=far;L.updateProjectionMatrix();
 }
+// ---- Boeing Field buildings and the Seattle skyline: outlines from OpenStreetMap (scripts/make_buildings.py), roofs
+// from the aerial photo, walls with drawn-on windows or siding (illustrative; unmapped heights are guessed from size)
+const city={scene:new THREE.Scene(),state:0,near:false,mats:[],haze:{uHaze:{value:new THREE.Color(0xdfe8f2)},uK:{value:1},uD:{value:14000}}};
+{const a=new THREE.HemisphereLight(0xf2f6ff,0x8f9488,1.5),d=new THREE.DirectionalLight(0xffffff,2.2);city.scene.add(a,d,d.target);LIGHTS.push([a,d])}
+// distance haze: the camera sits inside the projection matrix here, so three's own fog cannot work; use w instead
+const hazy=m=>{m.onBeforeCompile=q=>{Object.assign(q.uniforms,city.haze);
+  q.vertexShader=q.vertexShader.replace('void main() {','varying float vW;\nvoid main() {').replace('#include <project_vertex>','#include <project_vertex>\nvW=gl_Position.w;');
+  q.fragmentShader=q.fragmentShader.replace('void main() {','varying float vW;uniform vec3 uHaze;uniform float uK,uD;\nvoid main() {')
+    .replace('#include <opaque_fragment>','outgoingLight=mix(uHaze,outgoingLight,exp(-vW*uK/uD));\n#include <opaque_fragment>')};return m};
+function wallTex(kind,lit){                              // one repeat = 8 m along the wall, 7 m up (two floors); lit = night glow
+  const c=document.createElement('canvas'),W=c.width=128,H=c.height=112,g=c.getContext('2d'),r=(a,x,y,w,h)=>{g.fillStyle=a;g.fillRect(x,y,w,h)};
+  r(lit?'#000':'#fff',0,0,W,H);
+  if(kind==='metal'){if(!lit){for(let x=0;x<W;x+=4)r(x%8?'#e4e7ea':'#cfd4d9',x,0,2,H);r('#b9c0c7',0,0,W,3)}
+    r(lit?'#54462c':'#7e8d9c',4,10,W-8,9);if(!lit)for(let x=4;x<W;x+=15)r('#e4e7ea',x,10,2,9)}                       // siding and a high window band
+  else for(let f=0;f<2;f++){const y=f*56;
+    if(kind==='office'){r(lit?'#000':'#dfe2e4',0,y,W,8);for(let i=0;i<8;i++){const on=(i*7+f*5)%3;r(lit?(on?'#ffd99a':'#1a1610'):(i+f)%3?'#53687c':'#6a8094',i*16+2,y+14,12,30);if(!lit)r('#9fb4c6',i*16+2,y+14,12,5)}}
+    else for(let i=0;i<3;i++){const x=i*42+12;if(!lit){r('#f7f7f5',x-2,y+18,20,24);r('#4c5b69',x,y+20,16,20);r('#f7f7f5',x+7,y+20,2,20)}else r((i+f)%2?'#ffcf8a':'#000',x,y+20,16,20)}
+  }
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t}
+async function loadCity(){
+  city.state=1;
+  try{
+    const [d,img]=await Promise.all([fetch('bfi/buildings.json').then(r=>{if(!r.ok)throw 0;return r.json()}),
+      fetch('bfi/roofs.webp').then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>createImageBitmap(b,{imageOrientation:'flipY'}))]);
+    const rt=new THREE.Texture(img);rt.flipY=false;rt.colorSpace=THREE.SRGBColorSpace;rt.anisotropy=8;rt.generateMipmaps=true;rt.minFilter=THREE.LinearMipmapLinearFilter;rt.needsUpdate=true;
+    const wall=k=>{const m=hazy(new THREE.MeshLambertMaterial({map:wallTex(k),emissiveMap:wallTex(k,true),emissive:0xffffff,emissiveIntensity:0,vertexColors:true}));city.mats.push(m);return m};
+    const M={house:wall('house'),office:wall('office'),metal:wall('metal'),photo:hazy(new THREE.MeshLambertMaterial({map:rt})),flat:hazy(new THREE.MeshLambertMaterial({vertexColors:true}))};
+    const PAL={house:[0xe9e4da,0xd6dbdc,0xc7b9a4,0xb9c4c6,0xefece6,0xa9a294],office:[0xe6e1d8,0xcfc4b4,0xb98d74,0xd9dde0,0xbfc6cc],metal:[0xf2f4f5,0xe3e6e8,0xcdd6dd,0xdad3c5]};
+    const mx=111320*Math.cos(d.o[1]*DEG),bx=(BFI[0]-d.o[0])*mx,bw=(BFI[2]-BFI[0])*mx,bz=-(BFI[3]-d.o[1])*111320,bh=(BFI[3]-BFI[1])*111320;
+    const bags=new Map(),bag=(c,k)=>{const q=c+k;if(!bags.has(q))bags.set(q,{k,p:[],n:[],uv:[],c:[]});return bags.get(q)},C=new THREE.Color();
+    const tri=(b,v,uv,col,nm)=>{const [a,e,f]=v,ux=e[0]-a[0],uy=e[1]-a[1],uz=e[2]-a[2],vx=f[0]-a[0],vy=f[1]-a[1],vz=f[2]-a[2];
+      let N=nm||[uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx];if(!nm){const l=Math.hypot(...N)||1;N=N.map(x=>x/l)}
+      if(!nm&&N[1]<0){N=N.map(x=>-x);v=[a,f,e];uv=[uv[0],uv[2],uv[1]]}                                             // roofs always face up
+      for(let i=0;i<3;i++){b.p.push(...v[i]);b.n.push(...N);b.uv.push(...uv[i]);b.c.push(col.r,col.g,col.b)}};
+    const build=(r,far,i)=>{
+      const [H,B,E]=[r[0]/10,r[1]/10,r[2]/10],P=[];let x=0,z=0;for(let j=3;j<r.length;j+=2){x+=r[j];z+=r[j+1];P.push([x/5,z/5])}
+      let A=0;P.forEach((p,j)=>{const q=P[(j+1)%P.length];A+=p[0]*q[1]-q[0]*p[1]});A/=2;if(A<0)P.reverse();A=Math.abs(A);
+      const kind=far?'office':H<=8&&A<350?'house':A>1200&&H<22?'metal':'office',cell=far?'f':Math.floor(P[0][0]/1300)+','+Math.floor(P[0][1]/1300)+',';
+      const pal=PAL[kind];C.set(pal[(i*7+(A|0))%pal.length]);const col=C.clone(),lo=E+B-(B?0:5),hi=E+H,w=bag(cell,kind);let u=0;
+      P.forEach((p,j)=>{const q=P[(j+1)%P.length],dx=q[0]-p[0],dz=q[1]-p[1],l=Math.hypot(dx,dz);if(l<.1)return;const N=[dz/l,0,-dx/l],u1=u+l/8,v0=(lo-hi)/7;
+        const a=[p[0],lo,p[1]],b=[q[0],lo,q[1]],c=[q[0],hi,q[1]],e=[p[0],hi,p[1]];                                 // windows hang from the roof line down
+        tri(w,[a,c,b],[[u,v0],[u1,0],[u1,v0]],col,N);tri(w,[a,e,c],[[u,v0],[u,0],[u1,0]],col,N);u=u1});
+      const t=bag(cell,far?'flat':'photo'),uv=p=>[(p[0]-bx)/bw,1-(p[1]-bz)/bh],rc=far?new THREE.Color(0x9a9c9e).multiplyScalar(.8+.4*((i*13%7)/7)):col;
+      if(kind==='house'&&P.length<=6){const m=P.reduce((a,p)=>[a[0]+p[0]/P.length,a[1]+p[1]/P.length],[0,0]),top=hi+Math.min(2.6,.17*Math.sqrt(A));   // hipped roof
+        P.forEach((p,j)=>{const q=P[(j+1)%P.length];tri(t,[[p[0],hi,p[1]],[q[0],hi,q[1]],[m[0],top,m[1]]],[uv(p),uv(q),uv(m)],rc)})}
+      else for(const f of THREE.ShapeUtils.triangulateShape(P.map(p=>new THREE.Vector2(...p)),[]))tri(t,f.map(j=>[P[j][0],hi,P[j][1]]),f.map(j=>uv(P[j])),rc)};
+    d.near.forEach((r,i)=>build(r,false,i));await new Promise(r=>setTimeout(r));d.far.forEach((r,i)=>build(r,true,i));
+    for(const b of bags.values()){const q=new THREE.BufferGeometry();q.setAttribute('position',new THREE.Float32BufferAttribute(b.p,3));q.setAttribute('normal',new THREE.Float32BufferAttribute(b.n,3));
+      q.setAttribute('uv',new THREE.Float32BufferAttribute(b.uv,2));q.setAttribute('color',new THREE.Float32BufferAttribute(b.c,3));city.scene.add(new THREE.Mesh(q,M[b.k]))}
+    city.o=d.o;city.state=2;sunAt=-1e9;if(pts.length)setT(t);
+  }catch(e){city.state=3}
+}
+function placeCity(ll,alt){                              // which buildings to show: ours around Seattle, the map's plain ones elsewhere
+  const near=Math.hypot(ll[1]-47.53,(ll[0]+122.302)*.675)<.25;
+  if(near&&!city.state&&alt<4500)loadCity();
+  city.show=near&&city.state===2&&alt<5000;
+  const plain=!near||city.state===3;if(city.plain!==plain&&map.getLayer('buildings')){city.plain=plain;map.setLayoutProperty('buildings','visibility',plain?'visible':'none')}
+}
+// the sun's glow in the picture, when it is in view
+function placeGlow(P){
+  const g=$('glow'),v=new THREE.Vector4(sunDir.x*9e4,sunDir.y*9e4,sunDir.z*9e4,1).applyMatrix4(P),x=v.x/v.w,y=v.y/v.w,on=v.w>0&&sunEl>-1&&Math.abs(x)<1.7&&y<2.2&&y>-1;
+  g.style.opacity=on?Math.max(0,.95-Math.max(0,sunEl)/70)*Math.min(1,2.4-Math.max(Math.abs(x),y)):0;
+  if(on)g.style.transform=`translate(${(x+1)*50*map.getContainer().clientWidth/100}px,${(1-y)*50*map.getContainer().clientHeight/100}px)`;
+}
 let renderer=null,trackOrigin=null,trackLine=null,trackFull=null,curtain=null,planeAt=null;
 map.on('load',()=>map.addLayer({id:'three',type:'custom',renderingMode:'3d',
   onAdd(m,gl){renderer=new THREE.WebGLRenderer({canvas:m.getCanvas(),context:gl,antialias:true});renderer.autoClear=false;
@@ -343,8 +487,10 @@ map.on('load',()=>map.addLayer({id:'three',type:'custom',renderingMode:'3d',
     const main=new THREE.Matrix4().fromArray(args.defaultProjectionData.mainMatrix);
     renderer.resetState();
     const cv=map.getCanvas();renderer.setViewport(0,0,cv.width,cv.height);   // the canvas may have been resized
+    if(city.show){city.haze.uK.value=40075016.686*Math.cos(47.53*DEG)/(512*2**map.getZoom());
+      camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(city.o,0)));renderer.render(city.scene,camera)}
     if(trackOrigin){camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(trackOrigin,0)));renderer.render(trackScene,camera)}
-    if(planeAt){camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(planeAt.ll,planeAt.alt)));placeShadow(planeAt.ll,planeAt.alt);renderer.render(planeScene,camera)}
+    if(planeAt){camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(planeAt.ll,planeAt.alt)));placeShadow(planeAt.ll,planeAt.alt);placeGlow(camera.projectionMatrix);renderer.render(planeScene,camera)}
   }}));
 
 // ---- drawn height: the broadcast height assumes standard air pressure, so on the runway it can be off by
@@ -398,6 +544,7 @@ function offset(ll,brg,dist){const R=6371008.8,d=dist/R,b=brg*DEG,la=ll[1]*DEG,l
   const la2=Math.asin(Math.sin(la)*Math.cos(d)+Math.cos(la)*Math.sin(d)*Math.cos(b));
   return [(lo+Math.atan2(Math.sin(b)*Math.sin(d)*Math.cos(la),Math.cos(d)-Math.sin(la)*Math.sin(la2)))/DEG,la2/DEG]}
 function aim(s,ll,alt){
+  if(cine)return;                                               // the arrival scene moves the camera itself
   const v=$('view').value,trk=s.trk||0;let from,fa;
   if(v==='free')return;
   if(v==='top'){map.jumpTo({center:ll,zoom:11.5,pitch:0,bearing:0});return}
@@ -410,7 +557,7 @@ function aim(s,ll,alt){
 const cam={ang:180,elev:12,dist:270};
 const follow=()=>['chase','side'].includes($('view').value);
 function handlers(){const on=!follow();['dragPan','dragRotate','scrollZoom','touchZoomRotate','doubleClickZoom','keyboard'].forEach(h=>map[h][on?'enable':'disable']())}
-$('view').onchange=()=>{const v=$('view').value;
+$('view').onchange=()=>{endArrive();const v=$('view').value;
   if(v==='chase')Object.assign(cam,{ang:180,elev:12,dist:270});
   if(v==='side')Object.assign(cam,{ang:-90,elev:4,dist:420});
   handlers();if(pts.length)setT(t)};
@@ -514,6 +661,7 @@ function estBank(pts){
 }
 
 async function useLeg(i){
+  endArrive();
   sunAt=-1e9;pts=legs[i];estBank(pts);approach();pause();await ready;const mine=pts;await heights(pts);if(pts!==mine)return;   // another flight was picked meanwhile
   buildTrack();
   const b=new maplibregl.LngLatBounds();pts.forEach(p=>b.extend([p.lon,p.lat]));
@@ -532,7 +680,8 @@ async function useLeg(i){
   if(c.length===3&&c.every(Number.isFinite)){Object.assign(cam,{ang:c[0],elev:c[1],dist:c[2]});setT(t)}
   if($('view').value==='free'&&mv.length===5&&mv.every(Number.isFinite))
     map.jumpTo({center:[mv[0],mv[1]],zoom:mv[2],bearing:mv[3],pitch:mv[4]});
-  findEvents();drawProfile();
+  findEvents();drawProfile();$('arr').hidden=!canArrive();
+  if(q.get('arrive')&&canArrive())arrive();
   atcInfo();
   $('to2d').href='replay.html'+location.search;
   // an AR diorama of this flight, if one has been made (opens in AR Quick Look on iPhone/iPad/Vision Pro)
@@ -567,11 +716,15 @@ function setT(tt){
   // while playing, ease heading, bank and pitch over about a quarter second of real time so they glide
   // between data points instead of snapping; seeking or dragging while paused jumps straight there
   const k=easeDt>0&&sm?1-Math.exp(-easeDt/.25):1;
-  if(k===1)sm={trk:s.trk||0,bank,pitch};
+  if(k===1)sm={...sm,trk:s.trk||0,bank,pitch};
   else{sm.trk=(sm.trk+(((s.trk||0)-sm.trk+540)%360-180)*k+360)%360;sm.bank+=(bank-sm.bank)*k;sm.pitch+=(pitch-sm.pitch)*k}
   s.trk=sm.trk;bank=sm.bank;pitch=sm.pitch;
   model.rotation.set(pitch,-(s.trk||0)*DEG,bank);
-  for(const h of model.userData.tips)h.rotation.z=h.userData.side*(s.gnd?80:0)*DEG;
+  // wingtips fold on the ground below 50 kt, as on the real plane; the wings bend up in flight. Eased while playing
+  const fk=easeDt>0?1-Math.exp(-easeDt/.6):1;
+  sm.fold=lerp(sm.fold,s.gnd&&(s.gs||0)<50?1:0,fk);sm.flex=lerp(sm.flex,s.gnd?0:1,fk);
+  for(const h of model.userData.tips)h.rotation.z=h.userData.side*80*sm.fold*DEG;
+  model.userData.setFlex(sm.flex<.004?0:sm.flex>.996?1:sm.flex);
   // gear: down on the ground, for the first ~20 s after liftoff, and below ~2000 ft on the final approach
   // (a takeoff counts only if the plane was seen on the ground just before; must be true/false: three.js
   // hides an object only when visible === false, and APP is null on a flight with no landing)
@@ -579,7 +732,7 @@ function setT(tt){
   model.userData.gear.visible=!!(s.gnd||(t>=lift&&t<lift+20)||(APP&&t>APP.top&&(s.alt||0)-APP.alt<2000));
   let alt=s.h;                                                  // see heights()
   if(s.gnd||alt<4000){const e=elevAt(ll);if(e!=null)alt=s.gnd?e+GEAR:Math.max(alt,e+GEAR)}   // never below the ground
-  planeAt={ll,alt};
+  planeAt={ll,alt};placeCity(ll,alt);
   aim(s,ll,alt);
   // far out, draw the plane bigger than life so it stays visible (about 60 px long)
   const mpp=40075016.686*Math.cos(s.lat*DEG)/(512*2**map.getZoom());
@@ -592,13 +745,13 @@ function frame(now){
   if(!playing)return;
   const dt=Math.min(.25,(now-lastFrame)/1000);lastFrame=now;
   const was=t;easeDt=dt;setT(t+dt*Number($('speed').value));easeDt=0;alerts(was,t);
-  if(t>=pts.at(-1).t){pause();return}
+  if(t>=pts.at(-1).t){pause();if(canArrive())arrive();return}
   requestAnimationFrame(frame);
 }
-function play(){if(!pts.length)return;if(t>=pts.at(-1).t)setT(pts[0].t);playing=true;lastFrame=performance.now();$('play').textContent='❚❚ Pause';requestAnimationFrame(frame)}
+function play(){if(!pts.length)return;endArrive();if(t>=pts.at(-1).t)setT(pts[0].t);playing=true;lastFrame=performance.now();$('play').textContent='❚❚ Pause';requestAnimationFrame(frame)}
 function pause(){playing=false;$('play').textContent='▶ Play'}
 $('play').onclick=()=>playing?pause():play();
-$('seek').oninput=e=>setT(Number(e.target.value));
+$('seek').oninput=e=>{endArrive();setT(Number(e.target.value))};
 document.addEventListener('keydown',e=>{if(e.code==='Space'&&pts.length&&e.target.tagName!=='SELECT'&&e.target.tagName!=='INPUT'){e.preventDefault();playing?pause():play()}});
 
 // ---- readout ------------------------------------------------------------------------------
@@ -744,7 +897,7 @@ function findEvents(){
   EVENTS=out.filter(e=>keep.has(e));
   $('events').innerHTML=EVENTS.map((e,i)=>`<button style="--c:${KIND[e.k][1]}" data-t="${e.t}">${i+1} · ${clock(e.t)} ${KIND[e.k][0]}${e.txt?' '+e.txt:''}</button>`).join('');
 }
-$('events').onclick=e=>{const b=e.target.closest('button');if(b)setT(Number(b.dataset.t)-15)};
+$('events').onclick=e=>{const b=e.target.closest('button');endArrive();if(b)setT(Number(b.dataset.t)-15)};
 
 function drawProfile(){
   if(!cv.clientWidth)return;                 // chart is hidden (full screen): draw it when shown
@@ -769,7 +922,7 @@ function drawCursor(){
   const w=cv.clientWidth,h=cv.clientHeight,x=(t-pts[0].t)/(pts.at(-1).t-pts[0].t||1)*w;
   cx.strokeStyle='#c4501b';cx.lineWidth=2;cx.beginPath();cx.moveTo(x,0);cx.lineTo(x,h-12);cx.stroke();cx.lineWidth=1;
 }
-function seekFromProfile(e){if(!pts.length)return;const r=cv.getBoundingClientRect();
+function seekFromProfile(e){if(!pts.length)return;endArrive();const r=cv.getBoundingClientRect();
   setT(pts[0].t+(e.clientX-r.left)/r.width*(pts.at(-1).t-pts[0].t))}
 cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);seekFromProfile(e)});
 cv.addEventListener('pointermove',e=>{if(e.buttons)seekFromProfile(e)});
@@ -786,7 +939,7 @@ map.on('click',()=>{if(document.body.classList.contains('more'))setMore(false)})
 
 // ---- ground style and shadows (remembered on this device) -------------------------------------
 function setBase(sat){
-  for(const [l,on] of[['osm',!sat],['s2',sat],['usgs',sat]])map.setLayoutProperty(l,'visibility',on?'visible':'none');
+  for(const [l,on] of[['osm',!sat],['s2',sat],['usgs',sat],['bfi',sat]])map.setLayoutProperty(l,'visibility',on?'visible':'none');
   map.setPaintProperty('shade','hillshade-exaggeration',sat?.15:.35);
   TRACK.done=sat?0x8fd0ff:0x0039a6;TRACK.all=sat?0xd5e6ff:0x8aa0c0;
   trackLine?.material.color.set(TRACK.done);trackFull?.material.color.set(TRACK.all);curtain?.material.color.set(TRACK.done);
@@ -802,6 +955,91 @@ $('shad').onclick=()=>setShadows(!shadowsOn);
 ready.then(()=>{$('base').onclick=()=>setBase(!$('base').dataset.sat);
   let b,h;try{b=localStorage.getItem('replay3d-base');h=localStorage.getItem('replay3d-shadows')}catch(e){}
   setBase(b!=='map');if(h==='0')setShadows(false)});
+
+// ---- arrival scene: when the recording ends with the plane parked, the camera circles it, then moves in
+// on the front left door while stairs roll up and the door opens, and a card sums the flight up.
+// Where the plane stands is recorded; the stairs and the door are an illustration.
+let cine=null,stage=null;
+const canArrive=()=>{const p=pts.at(-1);return !!(APP&&p&&p.gnd&&(p.gs||0)<15)};
+function makeStage(){
+  const D=model.userData.makeDoor(),st=new THREE.Group(),lam=c=>new THREE.MeshLambertMaterial({color:c});
+  const M={w:lam(0xf1f3f6),b:lam(0x0039a6),g:lam(0x8d96a3),k:lam(0x20242b),t:lam(0xb9c0ca)};
+  // in the stairs' own space: x runs away from the plane (0 = the doorway), y up from the ground, z along the plane
+  const H=D.sill+GEAR-.06,PL=1.7,N=22,run=.3,L=N*run,box=(m,x,y,z,a,b,c,rz=0)=>{const q=new THREE.Mesh(new THREE.BoxGeometry(a,b,c),m);q.position.set(x,y,z);q.rotation.z=rz;st.add(q)};
+  const a=Math.atan2(H,L),S=Math.hypot(H,L);
+  box(M.t,-PL/2-.05,H-.08,0,PL,.16,2);                                                                   // platform
+  for(let i=1;i<=N;i++)box(i%2?M.t:M.g,-PL-(i-.5)*run,H-(i-.5)*H/N-.09,0,run+.04,.08,1.7);                // steps
+  for(const z of[-.95,.95]){
+    box(M.w,-PL-L/2,H/2-.12,z,S,.5,.07,a);box(M.b,-PL-L/2,H/2-.12,z*1.045,S,.14,.02,a);                    // side beams with a blue stripe
+    box(M.w,-PL-L/2,H/2+1.02,z,S,.07,.07,a);box(M.w,-PL/2,H+1.05,z,PL,.07,.07);                            // hand rails
+    for(let i=0;i<=6;i++)box(M.w,-PL-L*i/6,H*(1-i/6)+.5,z,.05,1.1,.05);
+    for(const x of[-.15,-PL])box(M.w,x,H+.5,z,.05,1.1,.05);
+    box(M.g,-PL*.55,H/2+.1,z*.8,.16,H-.4,.16);box(M.g,-PL-L*.42,H*.27+.25,z*.8,.14,H*.5,.14)}               // legs
+  box(M.w,-PL-L*.3,.62,0,L*.95,.32,1.9);                                                                  // chassis
+  for(const x of[-1.2,-PL-L*.62])for(const z of[-.85,.85]){const q=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.3,18),M.k);q.rotation.x=Math.PI/2;q.position.set(x,.42,z);st.add(q)}
+  st.traverse(m=>{m.castShadow=m.receiveShadow=true;m.userData.noAR=true});D.panel.traverse(m=>{m.castShadow=m.receiveShadow=true});
+  st.position.set(D.x,-GEAR,D.z);model.add(st,D.panel,D.hole);
+  return {D,st};
+}
+// u = 0..1 for each move
+function pose(roll,open){const {D,st}=stage;
+  st.visible=roll>0;st.position.x=D.x-(1-roll)*26;
+  D.hole.visible=open>.01;const out=Math.min(1,open/.35),fwd=Math.max(0,(open-.25)/.75);                   // out first, then forward along the body
+  D.panel.position.x=-.5*out;D.panel.position.z=-1.22*fwd}
+const ease=u=>{u=Math.max(0,Math.min(1,u));return u*u*u*(u*(6*u-15)+10)};
+function flightStats(){
+  const air=pts.filter(p=>!p.gnd),max=(f)=>air.reduce((m,p)=>Math.max(m,f(p)??-1),-1);let km=0;
+  for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i];if(a.gnd&&b.gnd)continue;km+=Math.hypot((b.lon-a.lon)*Math.cos(a.lat*DEG),b.lat-a.lat)*111.195}
+  const up=pts[0].gnd?air[0].t:null,est=' <small>est.</small>',mach=Math.max(-1,...(info.air||[]).filter(w=>w[0]>=pts[0].t&&w[0]<=pts.at(-1).t).map(w=>w[4]??-1));
+  const bank=max(p=>Math.abs(p.roll??p.eb??0)),g=max(p=>p.eg),low=EVENTS.filter(e=>e.k==='low').length,out=[];
+  out.push([up?'In the air':'Tracked in the air',dur(APP.td-(up??air[0].t))],['Distance',n(km*.621371)+' <small>mi</small>'],['Highest',n(max(p=>p.alt))+' <small>ft</small>'],
+    ['Fastest over ground',n(max(p=>p.gs)*1.15078)+' <small>mph</small>']);
+  if(mach>0)out.push(['Top Mach',mach.toFixed(2)+est]);
+  if(bank>=10)out.push(['Steepest bank',Math.round(bank)+'°'+est]);
+  if(g>=1.1)out.push(['Top G',g.toFixed(1)+est]);
+  if(low)out.push(['Low passes',low]);
+  return out;
+}
+function placeName(p){const F=[['Boeing Field',47.53,-122.302],['Paine Field',47.907,-122.282],['Moses Lake',47.208,-119.32],['Renton',47.493,-122.216],['Sea-Tac',47.449,-122.309],['Yuma',32.65,-114.61],['Amarillo',35.219,-101.706]];
+  return F.find(f=>Math.hypot(f[1]-p.lat,(f[2]-p.lon)*Math.cos(p.lat*DEG))<.04)?.[0]}
+function arrive(){
+  if(!canArrive())return;endArrive();pause();setT(pts.at(-1).t);
+  stage??=makeStage();pose(0,0);stage.D.panel.visible=true;
+  const last=pts.at(-1),where=placeName(last),cs=pts.find(p=>p.cs)?.cs||info.reg||'';
+  $('card').innerHTML=`<div class="hd"><img src="badge.svg" alt=""><div><h2>${where?'Home at '+where:'Safely on the ground'}</h2><p></p></div></div>
+    <dl>${flightStats().map(([k,v],i)=>`<div style="--i:${i}"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    <div class="bt"><button id="again">↻ Fly again</button><button id="shut">Close</button></div>`;
+  if(where&&where!=='Boeing Field')$('card').querySelector('h2').textContent='Landed at '+where;
+  $('card').querySelector('p').textContent=[cs,new Date(APP.td*1000).toLocaleDateString('en-US',{timeZone:TZ,weekday:'short',month:'short',day:'numeric'}),'touchdown '+clock(APP.td)].filter(Boolean).join(' · ');
+  $('again').onclick=()=>{endArrive();setT(pts[Math.max(0,pts.findIndex(p=>!p.gnd)-2)].t);play()};$('shut').onclick=()=>endArrive();
+  $('card').hidden=false;document.body.classList.add('cine');map.resize();
+  cine={t0:performance.now()-(matchMedia('(prefers-reduced-motion:reduce)').matches?60000:0),a0:follow()?((cam.ang%360)+360)%360:180,e0:follow()?cam.elev:12,d0:follow()?Math.min(cam.dist,320):270,trk:sm.trk};
+  requestAnimationFrame(cineFrame);
+}
+function cineFrame(now){
+  if(!cine||!planeAt)return;
+  const c=cine,T=Math.max(0,now-c.t0)/1000,m1=ease(T/9.5),m2=ease((T-8)/5),phone=map.getContainer().clientWidth<=700;
+  // angles are degrees clockwise from the nose; the swing ends in front of the left wing, looking at door 1
+  const ang=c.a0+(318-c.a0+(c.a0>250?360:0))*m1+Math.sin(Math.max(0,T-13)*.12)*7,far=phone?150:115,mid=c.d0+(far-c.d0)*Math.min(1,m1*1.6);
+  const elev=c.e0+(5-c.e0)*m1,dist=mid+((phone?34:25)-mid)*m2,close=(phone?6:7)*m2+elev*(1-m2);
+  pose(ease((T-9)/4.2),ease((T-13.6)/2.6));
+  const {D}=stage,fwd=-D.z*m2,left=-(D.x-2.2)*m2,base=planeAt.alt;
+  let ll=offset(planeAt.ll,c.trk,fwd);ll=offset(ll,c.trk-90,left);
+  const y=base+(-1+(D.sill+.6+1)*m2-2*m2*(phone?0:.5)),from=offset(ll,c.trk+ang,dist*Math.cos(close*DEG));
+  const fa=Math.max(y+dist*Math.sin(close*DEG),(elevAt(from)||0)+2);
+  const h=map.getContainer().clientHeight,k=ease((T-9.5)/4),pad=phone?{left:0,right:0,top:0,bottom:h*.5*k}:{left:330*k,right:0,top:0,bottom:0};
+  try{map.jumpTo({...map.calculateCameraOptionsFromTo(from,fa,ll,y),padding:pad})}catch(e){}
+  if(T>10.5)$('card').classList.add('on');
+  map.triggerRepaint();requestAnimationFrame(cineFrame);
+}
+function endArrive(){
+  if(!cine)return;cine=null;document.body.classList.remove('cine');map.resize();$('card').classList.remove('on');$('card').hidden=true;
+  stage.st.visible=stage.D.hole.visible=stage.D.panel.visible=false;
+  map.setPadding({left:0,right:0,top:0,bottom:0});if(pts.length){setT(t);drawProfile()}
+}
+$('arr').onclick=()=>arrive();
+map.getCanvasContainer().addEventListener('pointerdown',()=>endArrive(),true);
+addEventListener('keydown',e=>{if(e.key==='Escape')endArrive()});
 
 // ---- hide / show the text and controls (for small screens) ---------------------------------
 function setMin(on){
