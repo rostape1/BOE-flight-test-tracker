@@ -1547,10 +1547,13 @@ function filmShots(){
   if(up)mk(up,up.t-8,up.t+9,10,{fix:[260,130],title:'Takeoff',sub:[name(up),at(up)]});
   // which moments: the strongest of each kind first, then a second turn or low pass
   const mid=EVENTS.filter(e=>KIND[e.k]&&e.k!=='takeoff'&&e.k!=='landing'&&!(up&&e.t-up.t<45)&&!(down&&down.t-e.t<45)),got=[],n0={};
-  for(const k of['topg','turn','low','circle','descent','climb','turn','low']){const e=mid.filter(x=>x.k===k&&!got.some(g=>Math.abs(g.t-x.t)<90)).sort((a,b)=>b.v-a.v)[0];if(e&&got.length<5)got.push(e)}
-  for(const e of got){const L=/ L$/.test(e.txt),R=/ R$/.test(e.txt),b=stateAt(e.t).eb||0,sd=(R||(!L&&b>0))?1:-1,txt=e.txt.replace(/ L$/,' left').replace(/ R$/,' right');
+  for(const k of['topg','turn','low','circle','descent','climb','turn','descent','low']){const e=mid.filter(x=>x.k===k&&!got.some(g=>Math.abs(g.t-x.t)<90)).sort((a,b)=>b.v-a.v)[0];if(e&&got.length<5)got.push(e)}
+  for(const e0 of got){
+    // the top G is nearly always pulled in a steep turn: show both numbers
+    const tw=e0.k==='topg'&&EVENTS.find(x=>x.k==='turn'&&Math.abs(x.t-e0.t)<=30),e=tw?{...tw,t:e0.t,g:e0.txt}:e0;
+    const L=/ L$/.test(e.txt),R=/ R$/.test(e.txt),b=stateAt(e.t).eb||0,sd=(R||(!L&&b>0))?1:-1,txt=e.txt.replace(/ L$/,' left').replace(/ R$/,' right');
     // round the outside of a turn, where the top of the wing shows
-    if(e.k==='turn'||e.k==='topg')mk(e,e.t-24,e.t+20,8,{cam:[[180+20*sd,8,250],[180+75*sd,20,185]],title:KIND[e.k][0],sub:[txt+' est.',at(e)]});
+    if(e.k==='turn'||e.k==='topg')mk(e,e.t-24,e.t+20,8,{cam:[[180+20*sd,8,250],[180+75*sd,20,185]],title:KIND[e.k][0],sub:[txt+(e.g?', '+e.g:'')+' est.',at(e)],top:!!e.g});
     else if(e.k==='circle')mk(e,e.t-190,e.t+5,9,{cam:[[180,30,620],[230,42,520]],title:'Full circle',sub:['to the '+txt,at(e)]});
     else if(e.k==='low')mk(e,e.t-18,e.t+16,8,{cam:[[-55,7,230],[-125,4,180]],sun:true,title:'Low pass',sub:[txt.replace(/\d+/,x=>(+x).toLocaleString('en-US')),at(e)]});
     else mk(e,e.t-14,e.t+14,7,{cam:e.k==='climb'?[[205,-5,270],[245,3,200]]:[[150,24,260],[110,12,200]],title:KIND[e.k][0],sub:[txt,at(e)]})}
@@ -1622,9 +1625,9 @@ $('film').onclick=()=>playFilm();
 if(new URLSearchParams(location.search).get('video'))window.replayVideo={
   async init(fps=30){
     await ready;while(!pts.length||$('film').hidden&&$('arr').hidden)await wait(200);
-    const all=filmShots(),ends=all.filter(x=>x.fix),mid=all.filter(x=>!x.fix),rank=x=>['Top G','Steep turn','Low pass','Full circle','Cruising','At the top'].indexOf(x.title)+1||9;
+    const all=filmShots(),ends=all.filter(x=>x.fix),mid=all.filter(x=>!x.fix),rank=x=>x.top?0:['Top G','Steep turn','Steep descent','Low pass','Steep climb','Full circle','Cruising','At the top'].indexOf(x.title)+1||9;
     const best=[];for(const x of [...mid].sort((a,b)=>rank(a)-rank(b)))if(best.length<3&&!(best.length>1&&best.some(y=>y.title===x.title)&&mid.some(y=>!best.includes(y)&&y.title!==x.title)))best.push(x);
-    const L=[...ends,...best].sort((a,b)=>a.a-b.a).map(x=>({...x,sec:x.fix?5:4.2}));if(canArrive())L.push({arrive:true,sec:8.5});
+    const L=[...ends,...best].sort((a,b)=>a.a-b.a).map(x=>({...x,sec:x.fix?5:best.length>2?3.9:4.2}));if(canArrive())L.push({arrive:true,sec:best.length>2?8:8.5});
     video={fps,L,cur:-1};document.body.classList.add('cine','vid');map.resize();
     const day=new Date(pts[0].t*1000).toLocaleDateString('en-US',{timeZone:TZ,month:'long',day:'numeric',year:'numeric'}),type=AIR[info.type]||'777X';
     $('vtop').children[0].textContent=(pts.find(p=>p.cs)?.cs||info.reg||'')+' test flight';$('vtop').children[1].textContent='Boeing '+type+' · '+day;
