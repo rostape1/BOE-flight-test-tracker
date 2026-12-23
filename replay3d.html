@@ -64,8 +64,9 @@ body.min #play{min-width:0}
 body.cine #look{background:linear-gradient(rgba(255,214,160,.10),rgba(255,206,150,.05) 55%,rgba(20,40,80,.12)),radial-gradient(ellipse at 55% 45%,transparent 48%,rgba(6,14,34,.42) 100%)}
 body.cine header,body.cine .panel{display:none}
 body.cine{grid-template-rows:1fr;background:#05080f}
-#snd{display:none;position:absolute;z-index:8;right:max(12px,env(safe-area-inset-right));top:calc(max(5%,env(safe-area-inset-top)) + 12px);background:rgba(8,16,40,.62);color:#fff;border-color:rgba(255,255,255,.4);min-height:40px}
-body.cine:not(.vid) #snd{display:block}
+#snd,#quit{display:none;position:absolute;z-index:8;right:max(12px,env(safe-area-inset-right));top:calc(max(5%,env(safe-area-inset-top)) + 12px);background:rgba(8,16,40,.62);color:#fff;border-color:rgba(255,255,255,.4);min-height:40px}
+#quit{right:auto;left:max(12px,env(safe-area-inset-left))}
+body.cine:not(.vid) #snd,body.cine:not(.vid) #quit{display:block}
 /* highlights film: the dark between two shots (with a title at the start) and the caption */
 #veil{position:absolute;inset:0;z-index:4;background:#05080f;color:#fff;opacity:0;pointer-events:none;transition:opacity .35s;display:grid;place-content:center;text-align:center;gap:6px}
 #veil.on{opacity:1}#veil b{font-size:clamp(24px,6vw,40px);line-height:1.15}#veil span{font-size:15px;color:#c6d6f5}
@@ -108,7 +109,8 @@ a.vid{display:inline-block;font:700 13px var(--mono);border:1px solid var(--blue
 <header>
   <img id="badge" src="badge.svg" alt="Boeing Experimental Flight Test badge" title="Unofficial family page, not affiliated with Boeing">
   <h1>3D replay</h1>
-  <a href="replay.html" id="to2d">← 2D replay</a>
+  <a href="./">← Live map</a>
+  <a href="replay.html" id="to2d">2D view →</a>
   <div class="pick">
     <select id="flight" aria-label="Flight"><option value="">Choose a flight…</option></select>
     <select id="leg" aria-label="Part of the day" hidden></select>
@@ -116,7 +118,7 @@ a.vid{display:inline-block;font:700 13px var(--mono);border:1px solid var(--blue
     <label class="file">Open file…<input type="file" id="file" accept=".json,.gz,application/json,application/gzip"></label>
   </div>
 </header>
-<div id="map"><div id="alert" hidden></div><div id="look" aria-hidden="true"><i id="glow"></i></div><button id="snd" type="button" aria-pressed="false">🔇 Tap for sound</button><div id="veil" aria-hidden="true"><b></b><span></span></div><div id="vtop" aria-hidden="true"><b></b><span></span></div><div id="vcred" aria-hidden="true">Unofficial · real flight data, recreated in 3D<br>adsb.lol · USGS · EOX Sentinel-2 cloudless · © OpenStreetMap · NOAA · NASA</div><div id="cap" aria-live="polite"><b></b><span></span></div><div class="bar" aria-hidden="true"></div><div class="bar b" aria-hidden="true"></div><section id="card" aria-label="Flight summary" hidden></section><button id="base" title="Switch the ground between satellite photos and the street map">🗺 Map</button><button id="hide" aria-pressed="false" title="Full screen: only the map, Play and the time slider">⤢ Full screen</button></div>
+<div id="map"><div id="alert" hidden></div><div id="look" aria-hidden="true"><i id="glow"></i></div><button id="quit" type="button" aria-label="Close the film">✕ Close</button><button id="snd" type="button" aria-pressed="false">🔇 Tap for sound</button><div id="veil" aria-hidden="true"><b></b><span></span></div><div id="vtop" aria-hidden="true"><b></b><span></span></div><div id="vcred" aria-hidden="true">Unofficial · real flight data, recreated in 3D<br>adsb.lol · USGS · EOX Sentinel-2 cloudless · © OpenStreetMap · NOAA · NASA</div><div id="cap" aria-live="polite"><b></b><span></span></div><div class="bar" aria-hidden="true"></div><div class="bar b" aria-hidden="true"></div><section id="card" aria-label="Flight summary" hidden></section><button id="base" title="Switch the ground between satellite photos and the street map">🗺 Map</button><button id="hide" aria-pressed="false" title="Full screen: only the map, Play and the time slider">⤢ Full screen</button></div>
 <section class="panel">
   <div class="ctl">
     <button id="play" disabled>▶ Play</button>
@@ -1593,14 +1595,17 @@ const snd={on:localStorage.getItem('filmSound')!=='off',ctx:null,jet:null};
 function sndLabel(){const live=snd.on&&snd.ctx?.state==='running',b=$('snd');b.textContent=live?'🔊 Sound on':snd.on?'🔇 Tap for sound':'🔇 Sound off';b.setAttribute('aria-pressed',live)}
 function sndStart(tap){
   if(!snd.on||video)return sndLabel();
-  try{if(!snd.ctx){snd.ctx=new (window.AudioContext||window.webkitAudioContext)();snd.jet=jetSound(snd.ctx);snd.ctx.onstatechange=sndLabel}
+  try{if(!snd.ctx){snd.ctx=new (window.AudioContext||window.webkitAudioContext)();snd.jet=jetSound(snd.ctx);snd.mus=jetMusic(snd.ctx);snd.ctx.onstatechange=sndLabel}
     if(navigator.audioSession)navigator.audioSession.type='playback';                  // iPhone: play even with the ringer switched off, like a video
     if(tap||snd.ctx.state!=='running')snd.ctx.resume().catch(()=>{})}catch(e){snd.on=false}
+  if(snd.ctx&&!snd.iv)snd.iv=setInterval(()=>{                                         // keeps the music written half a second ahead
+    if(!film&&!cine){clearInterval(snd.iv);snd.iv=0;return}
+    if(!sndLive())return;if(film&&!snd.mus.playing)snd.mus.start();snd.mus.pump(snd.ctx.currentTime+.5)},100);
   sndLabel();
 }
 const sndLive=()=>snd.on&&snd.ctx?.state==='running'&&!document.hidden;
-function sndStop(){snd.jet?.quiet();clearTimeout(snd.off);snd.off=setTimeout(()=>{if(!film&&!cine){snd.ctx?.suspend();try{if(navigator.audioSession)navigator.audioSession.type='auto'}catch(e){}}},900)}
-$('snd').onclick=()=>{const live=snd.ctx?.state==='running';snd.on=!(snd.on&&live);localStorage.setItem('filmSound',snd.on?'on':'off');if(snd.on)sndStart(true);else{snd.jet?.quiet()}sndLabel()};
+function sndStop(){snd.jet?.quiet();snd.mus?.stop();clearTimeout(snd.off);snd.off=setTimeout(()=>{if(!film&&!cine){snd.ctx?.suspend();try{if(navigator.audioSession)navigator.audioSession.type='auto'}catch(e){}}},900)}
+$('snd').onclick=()=>{const live=snd.ctx?.state==='running';snd.on=!(snd.on&&live);localStorage.setItem('filmSound',snd.on?'on':'off');if(snd.on)sndStart(true);else{snd.jet?.quiet();snd.mus?.stop()}sndLabel()};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)snd.ctx?.suspend();else if(film||cine)sndStart()});
 // what a film scene sounds like at its moment u (0..1), from where the plane really is and how fast it comes closer
 function shotSound(sh,u,spot){
@@ -1644,7 +1649,7 @@ async function playFilm(){
       if(gone())return done();
       const dt=Math.min(.12,Math.max(0,(now-last)/1000));last=now;const u=me.u=Math.min(1,me.u+dt/sh.len);
       const was=t;easeDt=dt;setT(sh.a+(sh.b-sh.a)*u);easeDt=0;alerts(was,t);
-      if(sndLive()){if((1-u)*sh.len<.4)snd.jet.quiet();else snd.jet.set(shotSound(sh,u,me.spot));if(sh.title==='Landing'&&was<sh.t&&t>=sh.t)snd.jet.hit('touch')}
+      if(sndLive()){snd.mus.level(jetLevel(shots,i,u));if((1-u)*sh.len<.4)snd.jet.quiet();else snd.jet.set(shotSound(sh,u,me.spot));if(sh.title==='Landing'&&was<sh.t&&t>=sh.t)snd.jet.hit('touch')}
       if((1-u)*sh.len<.35)veil.classList.add('on');
       u<1?requestAnimationFrame(step):done()};requestAnimationFrame(step)});
     if(gone())return;
@@ -1652,7 +1657,7 @@ async function playFilm(){
   }
   await wait(250);if(gone())return;
   const on=canArrive();endFilm(on);
-  if(on){veil.classList.add('on');arrive();setTimeout(()=>veil.classList.remove('on'),500)}
+  if(on){snd.mus?.level(.3);snd.mus?.settle();veil.classList.add('on');arrive();setTimeout(()=>veil.classList.remove('on'),500)}
 }
 function endFilm(keep){
   if(!film)return;const f=film;film=null;if(!keep)sndStop();clearView();Object.assign(cam,f.cam);$('view').value=f.view;handlers();
@@ -1690,6 +1695,7 @@ if(new URLSearchParams(location.search).get('video'))window.replayVideo={
   }};
 map.getCanvasContainer().addEventListener('pointerdown',()=>endArrive(),true);
 addEventListener('keydown',e=>{if(e.key==='Escape')endArrive()});
+$('quit').onclick=()=>endArrive();
 
 // ---- hide / show the text and controls (for small screens) ---------------------------------
 function setMin(on){

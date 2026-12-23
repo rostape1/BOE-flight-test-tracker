@@ -68,7 +68,8 @@ then the arrival scene. `&highlights=1` in a link starts it. Buildings standing 
 the film shots. Bank angles and G are estimates from the track, marked "est.", and can be too high where positions are rough.
 
 The film and the arrival scene have sound (`sound.js`): jet, wind, touchdown and door noises made in the browser from noise and tones,
-following the plane's real distance and speed. They are not recordings of the 777X. Browsers allow sound only after a tap. The MP4s stay
+following the plane's real distance and speed. They are not recordings of the 777X. The music is written and
+played by the same file, growing with the film. Browsers allow sound only after a tap. The MP4s stay
 silent, so that music can be added when posting.
 
 `node scripts/make_video.mjs 2026-12-18_BOE003_1059 out.mp4` draws a 15-30 second vertical version (1080x1920, 30 fps, H.264 with a

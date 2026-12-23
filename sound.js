@@ -48,3 +48,59 @@ window.jetScene=s=>{
 };
 // the arrival scene, T seconds in: engines running down, then a quiet apron
 window.jetPark=T=>{const e=Math.max(0,1-T/8.5);return {far:170,pan:-.15+.3*Math.min(1,T/9),dop:1,roar:.3*e*e,whine:.5*Math.pow(e,1.3),pitch:.06+.4*e,wind:.07,hum:.3*Math.min(1,T/5)}};
+// Music for the film, composed for this site and played by the browser: D minor, 96 beats a minute, four chords that keep
+// turning while the layers come and go with level (0 calm, 1 everything). settle() leads to a last, warm F major chord.
+// pump(until) writes the notes up to that time; call it often, a little ahead of the clock.
+window.jetMusic=ctx=>{
+  const G=v=>{const g=ctx.createGain();g.gain.value=v;return g},F=(t,f,q=.7)=>{const x=ctx.createBiquadFilter();x.type=t;x.frequency.value=f;x.Q.value=q;return x},hz=m=>440*2**((m-69)/12);
+  const BEAT=60/96,BAR=4*BEAT,out=G(0),bus=G(1),comp=ctx.createDynamicsCompressor(),rev=ctx.createConvolver(),wet=G(.34),send=G(1);
+  comp.threshold.value=-18;comp.ratio.value=3;bus.connect(comp);send.connect(rev);rev.connect(wet);wet.connect(comp);comp.connect(out);out.connect(ctx.destination);
+  {const n=ctx.sampleRate*2.4|0,b=ctx.createBuffer(2,n,ctx.sampleRate);for(let c=0;c<2;c++){const d=b.getChannelData(c);let l=0;for(let i=0;i<n;i++){const k=.25+.6*i/n;l=l*k+(Math.random()*2-1)*(1-k);d[i]=l*Math.exp(-4.6*i/n)}}rev.buffer=b}
+  const noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);{const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
+  // layers, each with its own gain that follows the level
+  const lay=(dry,sendAmt)=>{const g=G(0);const d=G(dry),s=G(sendAmt);g.connect(d);d.connect(bus);g.connect(s);s.connect(send);return g};
+  const pad=lay(1,.6),bass=lay(1,0),pulse=lay(1,.08),arp=lay(1.35,.9),drum=lay(1,.22),hat=lay(1,.2),lead=lay(1.3,1),keys=lay(1.1,.9),pf=F('lowpass',700,.4);pf.connect(pad);
+  const echo=ctx.createDelay(1),fb=G(.32);echo.delayTime.value=BEAT*.75;arp.connect(echo);echo.connect(fb);fb.connect(echo);{const e=G(.3);echo.connect(e);e.connect(bus)}
+  const tone=(type,m,at,len,g,to,a=.02,r=.2,det=0)=>{const o=ctx.createOscillator(),e=G(0);o.type=type;o.frequency.value=hz(m);o.detune.value=det;e.gain.setValueAtTime(0,at);e.gain.linearRampToValueAtTime(g,at+a);
+    e.gain.setValueAtTime(g,Math.max(at+a,at+len-r));e.gain.linearRampToValueAtTime(0,Math.max(at+a,at+len-r)+r);o.connect(e);e.connect(to);o.start(at);o.stop(at+Math.max(len,a+r)+.05)};
+  const pluck=(type,m,at,len,g,to)=>{const o=ctx.createOscillator(),e=G(0);o.type=type;o.frequency.value=hz(m);e.gain.setValueAtTime(0,at);e.gain.linearRampToValueAtTime(g,at+.006);e.gain.exponentialRampToValueAtTime(.0006,at+len);o.connect(e);e.connect(to);o.start(at);o.stop(at+len+.05)};
+  const boom=(at,g,f=118)=>{const o=ctx.createOscillator(),e=G(0);o.frequency.setValueAtTime(f,at);o.frequency.exponentialRampToValueAtTime(44,at+.16);e.gain.setValueAtTime(g,at);e.gain.exponentialRampToValueAtTime(.0008,at+.5);o.connect(e);e.connect(drum);o.start(at);o.stop(at+.55);tick(at,g*.22,900,.07,drum)};
+  const tick=(at,g,f,len,to)=>{const s=ctx.createBufferSource(),x=F('bandpass',f,.8),e=G(0);s.buffer=noise;e.gain.setValueAtTime(g,at);e.gain.exponentialRampToValueAtTime(.0006,at+len);s.connect(x);x.connect(e);e.connect(to);s.start(at,Math.random()*.8,len+.05)};
+  // chords as [bass, notes, long melody notes]; the second line answers the first
+  const Dm=[38,[57,62,65,69],[81,77]],Bb=[34,[58,62,65,70],[77,74]],Fj=[41,[57,60,65,69],[76,72]],C=[36,[55,60,64,67],[79,76]],Gm=[43,[58,62,67,70],[82,79]],Am=[33,[57,60,64,69],[76,79]];
+  const SONG=[Dm,Bb,Fj,C,Dm,Bb,Gm,Am],END=[Bb,C,Dm,Bb,C];
+  let bar=0,next=0,on=false,lev=0,ending=-1;
+  const set=(p,v,w,k=.5)=>p.setTargetAtTime(v,w,k),ramp=(a,b)=>Math.max(0,Math.min(1,(lev-a)/(b-a)));
+  const write=at=>{
+    let ch=SONG[bar%SONG.length];
+    if(ending>=0){if(ending===END.length){                                              // the last chord
+        for(const [i,m] of[41,53,60,65,69,72].entries()){tone('sawtooth',m,at,BAR*2.6,.045,pf,.5,BAR*1.6,i%2?5:-5);pluck('triangle',m+12,at+i*.09,3.2,.13,keys)}
+        tone('sine',29,at,BAR*2,.12,bass,.05,BAR);on=false;return}
+      ch=END[ending++]}
+    const [b,N,M]=ch;
+    N.forEach((m,i)=>{for(const d of[-7,6])tone('sawtooth',m,at,BAR+.35,.045,pf,.45,.6,d+(i%2?2:-2))});
+    tone('sine',b,at,BAR+.05,.13,bass,.05,.2);tone('triangle',b+12,at,BAR+.05,.14,bass,.05,.2);
+    for(let i=0;i<8;i++)pluck('sawtooth',b+(i%4===3?12:0),at+i*BEAT/2,.26,i%2?.12:.17,pulse);
+    const up=[0,1,2,3,2,1,3,2],o=bar%2?12:0;for(let i=0;i<16;i++)pluck('triangle',N[up[i%8]]+(i>7?12:o),at+i*BEAT/4,.34,i%4?.10:.15,arp);
+    for(const [q,g] of[[0,1],[1.5,.55],[2,.8],[3.5,.5]])boom(at+q*BEAT,g*.75);if(bar%4===3)for(let i=0;i<4;i++)boom(at+(3+i/4)*BEAT,.3+.12*i,150);
+    for(const q of[1,3])tick(at+q*BEAT,.5,1700,.2,drum);for(let i=0;i<8;i++)tick(at+i*BEAT/2,i%2?.3:.16,7500,.06,hat);
+    for(const [i,m] of M.entries())for(const d of[-5,5])tone('sawtooth',m-12,at+i*BEAT*2,BEAT*2+.15,.05,lead,.18,.25,d);
+    pluck('triangle',N[3]+12,at,2.6,.12,keys);if(bar%2)pluck('triangle',N[1]+12,at+BEAT*2.5,2,.08,keys);
+    bar++};
+  return {out,
+    get playing(){return on},
+    start(w=ctx.currentTime){bar=0;ending=-1;next=w+.08;on=true;out.gain.cancelScheduledValues(w);out.gain.setTargetAtTime(.78,w,.5);this.level(lev,w)},
+    level(x,w=ctx.currentTime){lev=x;set(pad.gain,.75+.25*x,w);set(pf.frequency,620+2900*x*x,w);set(bass.gain,.45+.4*x,w);set(keys.gain,1-.6*ramp(.3,.8),w);
+      set(arp.gain,ramp(.18,.5)*.85,w);set(pulse.gain,ramp(.38,.75)*.8,w);set(drum.gain,ramp(.45,.8)*.85,w);set(hat.gain,ramp(.62,.95)*.7,w);set(lead.gain,ramp(.7,1)*.95,w)},
+    settle(){if(ending<0)ending=0},
+    pump(until){while(on&&next<until){write(next);next+=BAR}},
+    stop(w=ctx.currentTime,fall=.35){on=false;out.gain.cancelScheduledValues(w);out.gain.setTargetAtTime(0,w,fall)}};
+};
+// how full the music is at moment u of film scene i: it grows from the takeoff on and is fullest in the hardest turn
+window.jetLevel=(shots,i,u)=>{
+  const s=shots[i],mid=shots.filter(x=>!x.fix&&!x.arrive),k=mid.indexOf(s);
+  if(s.title==='Takeoff')return .15+.5*u*u;
+  if(s.title==='Landing')return .55-.25*u;
+  if(s.top)return 1;
+  const calm=/Cruising|At the top/.test(s.title)?-.3:0;return Math.min(.92,.55+.35*(k+u)/Math.max(1,mid.length)+calm);
+};
