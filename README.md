@@ -60,7 +60,7 @@ NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data 
   they were made with until they are rebuilt (`rebuild_ar` in the fetch-flights job).
 - **Arrival scene:** plays when a recording ends with the plane standing on the ground, or with the Arrival button
   (`&arrive=1` in a link). Position, times and numbers are from the recording; stairs and door are an illustration.
-- `badge.svg` was redrawn from a photo of a Boeing flight-test badge. This is an unofficial family page.
+- `badge.svg` was redrawn from a photo of a Boeing flight-test badge. This is an unofficial flight tracker.
 
 ## Highlights film and vertical video
 **✨ Highlights** in the 3D replay plays a film of about 30 to 70 seconds: takeoff, up to five of the flight's marked moments, landing,
