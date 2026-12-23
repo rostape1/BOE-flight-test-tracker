@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       flight:
-        description: "Flight file name without .json.gz, e.g. 2026-12-18_BOE003_1059 (empty = all new flights without a video)"
+        description: "Flight file name without .json.gz, e.g. 2026-12-18_BOE003_1059, or several with spaces between (empty = all new flights without a video)"
         default: ""
 permissions:
   contents: write
@@ -27,8 +27,8 @@ jobs:
         run: |
           gh release view videos >/dev/null 2>&1 || gh release create videos --latest=false --title "Highlights videos" --notes "Vertical highlights videos made from the 3D replay. Unofficial: real flight data, recreated in 3D. Ground: USGS; EOX Sentinel-2 cloudless (CC BY-NC-SA 4.0, non-commercial); map data (c) OpenStreetMap contributors. Flight data: adsb.lol."
           if [ -n "$FLIGHT" ]; then
-            [ -f "flights/$FLIGHT.json.gz" ] || { echo "No such flight: $FLIGHT"; exit 1; }
-            echo "$FLIGHT" > todo.txt
+            : > todo.txt
+            for f in $FLIGHT; do [ -f "flights/$f.json.gz" ] || { echo "No such flight: $f"; exit 1; }; echo "$f" >> todo.txt; done
           else
             have=$(gh release view videos --json assets --jq '.assets[].name')
             since=$(date -u -d '14 days ago' +%F); [[ "$since" > "$AUTO_FROM" ]] || since=$AUTO_FROM
