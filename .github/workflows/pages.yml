@@ -19,7 +19,7 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - run: mkdir site && cp index.html replay.html replay3d.html badge.svg site/ && cp -r options flights sounds bfi site/
+      - run: mkdir site && cp index.html replay.html replay3d.html videos.js badge.svg site/ && cp -r options flights sounds bfi site/
       - uses: actions/configure-pages@v5
         with:
           enablement: true

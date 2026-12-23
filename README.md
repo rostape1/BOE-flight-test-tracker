@@ -70,8 +70,8 @@ the film shots. Bank angles and G are estimates from the track, marked "est.", a
 `node scripts/make_video.mjs 2026-12-18_BOE003_1059 out.mp4` draws a 15-30 second vertical version (1080x1920, 30 fps, H.264 with a
 silent sound track) frame by frame; it needs Playwright and ffmpeg. The **Make highlights video** action does the same on GitHub and
 keeps the MP4 with the `videos` release, at
-`https://github.com/rostape1/BOE-flight-test-tracker/releases/download/videos/<flight>.mp4`. The arrival card then shows a download
-button. The satellite pictures are for non-commercial use only, and the credits in the video must stay.
+`https://github.com/rostape1/BOE-flight-test-tracker/releases/download/videos/<flight>.mp4`. The live map, both replays and the
+arrival card then show a download link (`videos.js`). The satellite pictures are for non-commercial use only, and the credits in the video must stay.
 
 ## Sounds
 
