@@ -51,6 +51,17 @@ Data: METAR archive and HRRR soundings from the [Iowa Environmental Mesonet](htt
 State University), HRRR by NOAA. Satellite: NOAA GOES GeoColor. We acknowledge the use of imagery provided by services from
 NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).
 
+## The look of the 3D replay
+- **Ground:** USGS photos in the US (public domain), Sentinel-2 elsewhere (EOX, CC BY-NC-SA 4.0: non-commercial use only).
+  Boeing Field has its own sharper tiles in `bfi/` (USGS NAIP; `scripts/make_airport_tiles.py`).
+- **Buildings:** outlines from OpenStreetMap (ODbL). Around Boeing Field they get photo roofs and drawn-on windows or
+  siding (`scripts/make_buildings.py`). Windows are illustrative; heights nobody has mapped are guessed from the size.
+- **Plane:** built in code from published dimensions and matched to photos by eye. Existing AR dioramas keep the plane
+  they were made with until they are rebuilt (`rebuild_ar` in the fetch-flights job).
+- **Arrival scene:** plays when a recording ends with the plane standing on the ground, or with the Arrival button
+  (`&arrive=1` in a link). Position, times and numbers are from the recording; stairs and door are an illustration.
+- `badge.svg` was redrawn from a photo of a Boeing flight-test badge. This is an unofficial family page.
+
 ## Sounds
 
 `sounds/bank-angle.mp3` (the 3D replay's "Bank angle, bank angle" alert) was made by the site owner

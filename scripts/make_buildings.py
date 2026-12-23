@@ -1,3 +1,10 @@
+"""Buildings around Boeing Field and the tall ones of Seattle (bfi/buildings.json), plus one roof photo (bfi/roofs.webp).
+Outlines and heights: OpenStreetMap (ODbL) through OpenFreeMap tiles; ground heights: AWS terrain tiles. Run after
+make_airport_tiles.py. Needs mapbox-vector-tile, shapely, Pillow. Usage: python3 scripts/make_buildings.py CACHE_DIR
+Each building: [height, base, ground in 0.1 m, then outline steps in 0.2 m, east and south of the origin]."""
+import sys,os
+OUT=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),'bfi')
+os.makedirs(sys.argv[1],exist_ok=True);os.chdir(sys.argv[1])
 import math,json,os,gzip,urllib.request,concurrent.futures as cf,io
 import mapbox_vector_tile as mvt
 from shapely.geometry import shape,Polygon
@@ -66,12 +73,12 @@ def pack(A,tol,amin):
   return R
 N=pack(near,.4,20);Fz=pack(far,1.5,60)
 o={'o':O,'near':N,'far':Fz};s=json.dumps(o,separators=(',',':'));print(len(N),len(Fz),len(s),len(gzip.compress(s.encode())))
-open('/home/user/boe-flight-test-tracker/bfi/buildings.json','w').write(s)
+open(OUT+'/buildings.json','w').write(s)
 hs=sorted((r[0]/10 for r in Fz),reverse=True)[:6];print(hs)
 # one roof photo of the whole box from the tiles already made
-D='/home/user/boe-flight-test-tracker/bfi/16';xs=sorted(map(int,os.listdir(D)));ys=sorted(int(f[:-5]) for f in os.listdir(f'{D}/{xs[0]}'))
+D=OUT+'/16';xs=sorted(map(int,os.listdir(D)));ys=sorted(int(f[:-5]) for f in os.listdir(f'{D}/{xs[0]}'))
 im=Image.new('RGB',(512*len(xs),512*len(ys)))
 for i,x in enumerate(xs):
   for j,y in enumerate(ys):im.paste(Image.open(f'{D}/{x}/{y}.webp'),(i*512,j*512))
 print(im.size,'tiles',xs[0],xs[-1],ys[0],ys[-1]);k=min(1,4096/max(im.size))
-im=im.resize((int(im.size[0]*k),int(im.size[1]*k)),Image.LANCZOS);im.save('/home/user/boe-flight-test-tracker/bfi/roofs.webp',quality=60,method=6);print(im.size,os.path.getsize('/home/user/boe-flight-test-tracker/bfi/roofs.webp')//1024,'KB')
+im=im.resize((int(im.size[0]*k),int(im.size[1]*k)),Image.LANCZOS);im.save(OUT+'/roofs.webp',quality=60,method=6);print(im.size,os.path.getsize(OUT+'/roofs.webp')//1024,'KB')

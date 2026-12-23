@@ -135,7 +135,7 @@ maplibregl.addProtocol('usgs',async(q,ac)=>{
 const BFI=[-122.32178, 47.50978, -122.27783, 47.55429];
 const map=new maplibregl.Map({container:'map',center:[-122.30,47.53],zoom:8,pitch:55,maxPitch:85,
   canvasContextAttributes:{antialias:true},centerClampedToGround:false,   // the cameras below aim at the plane, not at the ground
-  attributionControl:{compact:true,customAttribution:'track data <a href="https://www.adsb.lol/">adsb.lol</a> (ODbL) · weather: METAR and NOAA HRRR via <a href="https://mesonet.agron.iastate.edu/">Iowa Environmental Mesonet</a>, GOES via <a href="https://www.earthdata.nasa.gov/gibs">NASA GIBS</a>'},
+  attributionControl:{compact:true,customAttribution:'track data <a href="https://www.adsb.lol/">adsb.lol</a> (ODbL) · buildings © OpenStreetMap contributors · Boeing Field photos USDA/USGS NAIP · weather: METAR and NOAA HRRR via <a href="https://mesonet.agron.iastate.edu/">Iowa Environmental Mesonet</a>, GOES via <a href="https://www.earthdata.nasa.gov/gibs">NASA GIBS</a>'},
   style:{version:8,
     sources:{
       osm:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,maxzoom:19,
