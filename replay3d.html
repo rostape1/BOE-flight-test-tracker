@@ -70,8 +70,8 @@ body.cine{grid-template-rows:1fr;background:#05080f}
 body.cine .bar{height:max(5%,env(safe-area-inset-top))}
 body.cine #hide,body.cine #base,body.cine .maplibregl-control-container{opacity:0;pointer-events:none;transition:opacity .4s}
 #card{position:absolute;z-index:6;left:28px;top:50%;transform:translateY(-50%);width:310px;max-height:84%;overflow:auto;padding:18px 20px 16px;color:#fff;
-  background:rgba(8,20,48,.72);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.2);border-radius:14px;box-shadow:0 12px 40px rgba(0,10,40,.45);opacity:0;transition:opacity .8s}
-#card.on{opacity:1}
+  pointer-events:none;background:rgba(8,20,48,.72);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.2);border-radius:14px;box-shadow:0 12px 40px rgba(0,10,40,.45);opacity:0;transition:opacity .8s}
+#card.on{opacity:1;pointer-events:auto}
 #card .hd{display:flex;gap:12px;align-items:center;margin-bottom:12px}#card .hd img{width:44px;height:44px;flex:none}
 #card h2{margin:0;font-size:18px;line-height:1.2}#card p{margin:2px 0 0;font-size:12.5px;color:#c6d6f5}
 #card dl{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;border-top:1px solid rgba(255,255,255,.18);padding-top:12px}
@@ -380,6 +380,26 @@ function applySun(s){
 }
 const TRACK={done:0x8fd0ff,all:0xd5e6ff};                       // track colours, set with the ground style
 const model=make777();planeScene.add(model);
+
+// ---- wear: dirt, scuffs and chips worked out from the position on the surface, so no pictures are needed.
+// kind 0 = metal or paint (dust, chips, rust), 1 = tyre (dust and tread grooves), 2 = steps (worn bright in the middle)
+function worn(m,{dirt=0x6a5f50,rust=0x7a4526,amt=.5,scale=2,kind=0}={}){
+  m.onBeforeCompile=q=>{Object.assign(q.uniforms,{uDirt:{value:new THREE.Color(dirt)},uRust:{value:new THREE.Color(rust)},uAmt:{value:amt},uSc:{value:scale}});
+    q.vertexShader=q.vertexShader.replace('void main() {','varying vec3 vP,vO;\nvoid main() {vP=position;vO=normal;');
+    q.fragmentShader=q.fragmentShader.replace('void main() {',`varying vec3 vP,vO;uniform vec3 uDirt,uRust;uniform float uAmt,uSc;
+      float h3(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+      float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
+      void main() {`).replace('#include <color_fragment>',`#include <color_fragment>
+      {vec3 q=vP*uSc;float big=n3(q)*.6+n3(q*2.7)*.4,fine=n3(q*9.),streak=n3(vec3(q.x*6.,q.y*.7,q.z*6.));
+       ${kind===1?`diffuseColor.rgb*=.8+.5*big;diffuseColor.rgb=mix(diffuseColor.rgb,uDirt,uAmt*smoothstep(.35,.85,big*.6+fine*.4));
+         if(abs(vO.x)<.45)diffuseColor.rgb*=1.-.6*smoothstep(.55,.8,sin(vP.x*62.));`
+       :kind===2?`float mid=1.-smoothstep(.25,.75,abs(vP.z));diffuseColor.rgb=mix(diffuseColor.rgb*.8,uDirt,uAmt*smoothstep(.4,.8,big*.7+fine*.3));
+         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.64,.66),mid*.55*smoothstep(.3,.7,fine*.5+big*.5));`
+       :`diffuseColor.rgb=mix(diffuseColor.rgb,uDirt,uAmt*smoothstep(.45,.85,big*.55+streak*.45));
+         float chip=smoothstep(.70,.76,fine*.55+n3(q*4.+7.)*.45);diffuseColor.rgb=mix(diffuseColor.rgb,uRust,chip*uAmt);`}}`)};
+  m.customProgramCacheKey=()=>'worn'+kind;m.needsUpdate=true;return m}
+{const seen=new Set();model.userData.gear.traverse(o=>{const m=o.material;if(!m||seen.has(m))return;seen.add(m);const c=m.color.getHex();
+  if(c===0x22262c)worn(m,{kind:1,dirt:0x7d7568,amt:.5,scale:2.2});if(c===0xc4cad3)worn(m,{dirt:0x4a443c,rust:0x5a4a3a,amt:.6,scale:2.6})})}
 
 // ---- shadows: one shadow map from the sun, used for the plane's own shading and for its shadow on the ground ----
 let shadowsOn=true;
@@ -963,7 +983,7 @@ let cine=null,stage=null;
 const canArrive=()=>{const p=pts.at(-1);return !!(APP&&p&&p.gnd&&(p.gs||0)<15)};
 function makeStage(){
   const D=model.userData.makeDoor(),st=new THREE.Group(),lam=c=>new THREE.MeshLambertMaterial({color:c});
-  const M={w:lam(0xf1f3f6),b:lam(0x0039a6),g:lam(0x8d96a3),k:lam(0x20242b),t:lam(0xb9c0ca)};
+  const M={w:worn(lam(0xe9e8e2),{amt:.62,scale:1.5}),b:worn(lam(0x1c4ea0),{amt:.5,scale:2,rust:0xb9bcbd}),g:worn(lam(0x858c96),{amt:.6}),k:worn(lam(0x20242b),{kind:1,dirt:0x7d7568,amt:.55,scale:2.4}),t:worn(lam(0x8f969f),{kind:2,amt:.55,scale:2})};
   // in the stairs' own space: x runs away from the plane (0 = the doorway), y up from the ground, z along the plane
   const H=D.sill+GEAR-.06,PL=1.7,N=22,run=.3,L=N*run,box=(m,x,y,z,a,b,c,rz=0)=>{const q=new THREE.Mesh(new THREE.BoxGeometry(a,b,c),m);q.position.set(x,y,z);q.rotation.z=rz;st.add(q)};
   const a=Math.atan2(H,L),S=Math.hypot(H,L);
@@ -977,6 +997,9 @@ function makeStage(){
     box(M.g,-PL*.55,H/2+.1,z*.8,.16,H-.4,.16);box(M.g,-PL-L*.42,H*.27+.25,z*.8,.14,H*.5,.14)}               // legs
   box(M.w,-PL-L*.3,.62,0,L*.95,.32,1.9);                                                                  // chassis
   for(const x of[-1.2,-PL-L*.62])for(const z of[-.85,.85]){const q=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.3,18),M.k);q.rotation.x=Math.PI/2;q.position.set(x,.42,z);st.add(q)}
+  // join the pieces into one mesh per material (fewer draws, and the wear pattern runs across pieces)
+  const parts=new Map();for(const q of [...st.children]){q.updateMatrix();const g=q.geometry.toNonIndexed().applyMatrix4(q.matrix);if(!parts.has(q.material))parts.set(q.material,[]);parts.get(q.material).push(g);st.remove(q)}
+  for(const [m,G] of parts){const g=new THREE.BufferGeometry();for(const k of['position','normal'])g.setAttribute(k,new THREE.Float32BufferAttribute(G.flatMap(q=>[...q.attributes[k].array]),3));st.add(new THREE.Mesh(g,m))}
   st.traverse(m=>{m.castShadow=m.receiveShadow=true;m.userData.noAR=true});D.panel.traverse(m=>{m.castShadow=m.receiveShadow=true});
   st.position.set(D.x,-GEAR,D.z);model.add(st,D.panel,D.hole);
   return {D,st};
