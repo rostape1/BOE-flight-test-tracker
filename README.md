@@ -67,6 +67,10 @@ NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data 
 then the arrival scene. `&highlights=1` in a link starts it. Buildings standing between the camera and the plane are left out of
 the film shots. Bank angles and G are estimates from the track, marked "est.", and can be too high where positions are rough.
 
+The film and the arrival scene have sound (`sound.js`): jet, wind, touchdown and door noises made in the browser from noise and tones,
+following the plane's real distance and speed. They are not recordings of the 777X. Browsers allow sound only after a tap. The MP4s stay
+silent, so that music can be added when posting.
+
 `node scripts/make_video.mjs 2026-12-18_BOE003_1059 out.mp4` draws a 15-30 second vertical version (1080x1920, 30 fps, H.264 with a
 silent sound track) frame by frame; it needs Playwright and ffmpeg. The **Make highlights video** action does the same on GitHub: by
 itself for new flights with at least one flagged moment, or by hand for any flight. It keeps the MP4 with the `videos` release, at
