@@ -66,3 +66,4 @@ jobs:
             commit -m "Flight history: $(date -u +%F)"
           git push
           gh workflow run pages.yml --ref main
+          gh workflow run make-video.yml --ref main || echo "::warning::Could not start the video job"

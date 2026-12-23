@@ -1639,7 +1639,7 @@ $('film').onclick=()=>playFilm();
 // 15 to 30 seconds: takeoff, up to three moments, landing, then the door opening with the flight's numbers
 if(new URLSearchParams(location.search).get('video'))window.replayVideo={
   async init(fps=30){
-    await ready;while(!pts.length||$('film').hidden&&$('arr').hidden)await wait(200);
+    await ready;for(let i=0;!pts.length||i<150&&$('film').hidden&&$('arr').hidden;i++)await wait(200);
     const all=filmShots(),ends=all.filter(x=>x.fix),mid=all.filter(x=>!x.fix),rank=x=>x.top?0:['Top G','Steep turn','Steep descent','Low pass','Steep climb','Full circle','Cruising','At the top'].indexOf(x.title)+1||9;
     const best=[];for(const x of [...mid].sort((a,b)=>rank(a)-rank(b)))if(best.length<3&&!(best.length>1&&best.some(y=>y.title===x.title)&&mid.some(y=>!best.includes(y)&&y.title!==x.title)))best.push(x);
     const L=[...ends,...best].sort((a,b)=>a.a-b.a).map(x=>({...x,sec:x.fix?5:best.length>2?3.9:4.2}));if(canArrive())L.push({arrive:true,sec:best.length>2?8:8.5});
