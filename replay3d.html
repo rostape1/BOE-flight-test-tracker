@@ -151,7 +151,7 @@ const map=new maplibregl.Map({container:'map',center:[-122.30,47.53],zoom:8,pitc
       dem:{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:13,
         attribution:'terrain <a href="https://registry.opendata.aws/terrain-tiles/">AWS Terrain Tiles</a>'},
       shade:{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:13}},
-    layers:[{id:'osm',type:'raster',source:'osm',paint:{'raster-saturation':-0.25},layout:{visibility:'none'}},
+    layers:[{id:'bare',type:'background',paint:{'background-color':'#6b6f60'}},{id:'osm',type:'raster',source:'osm',paint:{'raster-saturation':-0.25},layout:{visibility:'none'}},
       {id:'s2',type:'raster',source:'s2',paint:{'raster-brightness-min':.12,'raster-saturation':-.1}},{id:'usgs',type:'raster',source:'usgs',minzoom:9},{id:'bfi',type:'raster',source:'bfi',minzoom:14},
       {id:'shade',type:'hillshade',source:'shade',paint:{'hillshade-exaggeration':0.15}},
       {id:'buildings',type:'fill-extrusion',source:'ofm','source-layer':'building',minzoom:13.5,filter:['all',['!=',['get','hide_3d'],true],['<',['coalesce',['get','render_height'],5],120]],
@@ -375,6 +375,7 @@ function applySun(s){
   map.setPaintProperty('shade','hillshade-illumination-direction',Math.round(az)%360);
   const col=new THREE.Color(A[5]).lerp(new THREE.Color(B[5]),f),e=Math.max(el,3)*DEG,a=az*DEG;
   map.setLight({anchor:'map',position:[1.5,az,90-Math.max(el,3)],color:'#'+col.getHexString(),intensity:.45*m(4)});
+  const bare='#'+new THREE.Color(0x6b6f60).multiplyScalar(Math.max(.03,m(4)**2.2)).getHexString();map.setPaintProperty('bare','background-color',bare);$('map').style.background=bare;   // ground not loaded yet
   if(map.getLayer('buildings'))map.setPaintProperty('buildings','fill-extrusion-color','#'+new THREE.Color(0xd3d2cd).multiplyScalar(Math.max(.03,m(4)**2.4)).getHexString());
   sunEl=el;sunDir.set(Math.sin(a)*Math.cos(e),Math.sin(e),-Math.cos(a)*Math.cos(e));
   for(const [amb,dir] of LIGHTS){amb.intensity=m(7);dir.intensity=m(6);dir.color.copy(col);dir.position.copy(sunDir)}
@@ -1043,8 +1044,13 @@ function arrive(){
   $('card').querySelector('p').textContent=[cs,new Date(APP.td*1000).toLocaleDateString('en-US',{timeZone:TZ,weekday:'short',month:'short',day:'numeric'}),'touchdown '+clock(APP.td)].filter(Boolean).join(' · ');
   $('again').onclick=()=>{endArrive();setT(pts[Math.max(0,pts.findIndex(p=>!p.gnd)-2)].t);play()};$('shut').onclick=()=>endArrive();
   $('card').hidden=false;document.body.classList.add('cine');map.resize();
-  cine={t0:performance.now()-(matchMedia('(prefers-reduced-motion:reduce)').matches?60000:0),a0:follow()?((cam.ang%360)+360)%360:180,e0:follow()?cam.elev:12,d0:follow()?Math.min(cam.dist,320):270,trk:sm.trk};
-  requestAnimationFrame(cineFrame);
+  const start=()=>{setT(t);cine={t0:performance.now()-(matchMedia('(prefers-reduced-motion:reduce)').matches?60000:0),a0:follow()?((cam.ang%360)+360)%360:180,e0:follow()?cam.elev:12,d0:follow()?Math.min(cam.dist,320):270,trk:sm.trk};
+    requestAnimationFrame(cineFrame)};
+  // jumping here from far away: look straight down first until the terrain under the plane has loaded
+  const me=cine={},ll=[last.lon,last.lat],ok=()=>{const e=elevAt(ll);return e!=null&&Math.abs(e+GEAR-last.h)<60},t0=performance.now();
+  if(ok())return start();
+  map.jumpTo({center:ll,zoom:14,pitch:0,bearing:0,elevation:0});
+  const iv=setInterval(()=>{if(cine!==me)return clearInterval(iv);if(ok()||performance.now()-t0>12000){clearInterval(iv);start()}},200);
 }
 function cineFrame(now){
   if(!cine||!planeAt)return;
@@ -1059,11 +1065,14 @@ function cineFrame(now){
   const fa=Math.max(y+dist*Math.sin(close*DEG),(elevAt(from)||0)+2);
   const h=map.getContainer().clientHeight,k=ease((T-9.5)/4),pad=phone?{left:0,right:0,top:0,bottom:h*.5*k}:{left:330*k,right:0,top:0,bottom:0};
   try{map.jumpTo({...map.calculateCameraOptionsFromTo(from,fa,ll,y),padding:pad})}catch(e){}
+  // the map's own haze has no upper limit and turns solid white in a close-up at a high airport (Amarillo,
+  // 3,600 ft), so it is off there: a start beyond any distance, which the normal checks would refuse
+  if(base>300&&!c.fog){c.fog=1;try{map.style.setSky({...map.getSky(),'fog-ground-blend':1e9},{validate:false})}catch(e){}}
   if(T>10.5)$('card').classList.add('on');
   map.triggerRepaint();requestAnimationFrame(cineFrame);
 }
 function endArrive(){
-  if(!cine)return;cine=null;document.body.classList.remove('cine');map.resize();$('card').classList.remove('on');$('card').hidden=true;
+  if(!cine)return;cine=null;sunAt=-1e9;document.body.classList.remove('cine');map.resize();$('card').classList.remove('on');$('card').hidden=true;
   stage.st.visible=stage.D.hole.visible=stage.D.panel.visible=false;
   map.setPadding({left:0,right:0,top:0,bottom:0});if(pts.length){setT(t);drawProfile()}
 }
