@@ -133,7 +133,7 @@ maplibregl.addProtocol('usgs',async(q,ac)=>{
 });
 const BFI=[-122.32178, 47.50978, -122.27783, 47.55429];
 const map=new maplibregl.Map({container:'map',center:[-122.30,47.53],zoom:8,pitch:55,maxPitch:85,
-  canvasContextAttributes:{antialias:true},
+  canvasContextAttributes:{antialias:true},centerClampedToGround:false,   // the cameras below aim at the plane, not at the ground
   attributionControl:{compact:true,customAttribution:'track data <a href="https://www.adsb.lol/">adsb.lol</a> (ODbL)'},
   style:{version:8,
     sources:{
@@ -374,7 +374,8 @@ function applySun(s){
   for(const l of['osm','s2','usgs','bfi'])map.setPaintProperty(l,'raster-brightness-max',m(4));
   map.setPaintProperty('shade','hillshade-illumination-direction',Math.round(az)%360);
   const col=new THREE.Color(A[5]).lerp(new THREE.Color(B[5]),f),e=Math.max(el,3)*DEG,a=az*DEG;
-  map.setLight({anchor:'map',position:[1.5,az,90-Math.max(el,3)],color:'#'+col.getHexString(),intensity:.45*m(4)});   // buildings
+  map.setLight({anchor:'map',position:[1.5,az,90-Math.max(el,3)],color:'#'+col.getHexString(),intensity:.45*m(4)});
+  if(map.getLayer('buildings'))map.setPaintProperty('buildings','fill-extrusion-color','#'+new THREE.Color(0xd3d2cd).multiplyScalar(Math.max(.03,m(4)**2.4)).getHexString());
   sunEl=el;sunDir.set(Math.sin(a)*Math.cos(e),Math.sin(e),-Math.cos(a)*Math.cos(e));
   for(const [amb,dir] of LIGHTS){amb.intensity=m(7);dir.intensity=m(6);dir.color.copy(col);dir.position.copy(sunDir)}
 }
@@ -429,7 +430,7 @@ function placeShadow(ll,alt){
     const slant=h/sy;far=D+slant+len;
     sheet.material.opacity=.55*Math.max(0,1-h/2500)*Math.min(1,(sunEl-1)/4);
     // the sun is a disc half a degree wide, so the edge blurs with distance
-    sunLight.shadow.radius=Math.max(1,Math.min(8,.0046*slant/(2*H/SHN)));
+    sunLight.shadow.radius=Math.max(cine?.4:1,Math.min(8,.0046*slant/(2*H/SHN)));
   }else sunLight.shadow.radius=1;
   sunLight.position.copy(sunDir).multiplyScalar(D);
   L.left=L.bottom=-H;L.right=L.top=H;L.near=1;L.far=far;L.updateProjectionMatrix();
@@ -532,8 +533,10 @@ async function heights(P){
   const F=(await Promise.all(fix)).filter(Boolean);
   const at=(t,k)=>{if(!F.length)return 0;let j=F.findIndex(f=>f[0]>=t);if(j<0)return F.at(-1)[k];if(!j)return F[0][k];
     const [a,b]=[F[j-1],F[j]];return a[k]+(b[k]-a[k])*(t-a[0])/(b[0]-a[0]||1)};
-  const near=t=>F.reduce((m,f)=>!m||Math.abs(f[0]-t)<Math.abs(m[0]-t)?f:m,null);
-  for(const p of P)p.h=p.gnd?(near(p.t)?.[1]??0)+GEAR
+  // on the ground: the terrain under each stretch of taxiing, looked up directly (reception often drops at touchdown)
+  let run=null;const runs=[];for(const p of P){if(!p.gnd){run=null;continue}if(!run||p.t-run.t>120)runs.push(run={t:p.t,e:demAt(p.lon,p.lat)});p.run=run}
+  await Promise.all(runs.map(async r=>{r.e=await r.e}));
+  for(const p of P)p.h=p.gnd?(p.run.e??0)+GEAR
     :(p.alt||0)*FT+(at(p.t,2)+GEAR)*Math.max(0,Math.min(1,(18000-(p.alt||0))/8000));
 }
 
@@ -725,6 +728,9 @@ function stateAt(tt){
   return {i,lat:cr('lat'),lon:cr('lon'),alt:cr('alt'),h:cr('h'),gnd:f<.5?a.gnd:b.gnd,gs:lerp(a.gs,b.gs,f),
     trk:angLerp(a.trk,b.trk,f),vr:f<.5?a.vr:b.vr,ias:f<.5?a.ias:b.ias,roll:f<.5?a.roll:b.roll,eb:lerp(a.eb,b.eb,f),eg:lerp(a.eg,b.eg,f)};
 }
+// if the ground loads after a paused view was drawn, set the plane on it
+map.on('idle',()=>{if(playing||cine||!planeAt||!pts.length)return;const s=stateAt(t),e=elevAt(planeAt.ll);
+  if(e!=null&&(s.gnd?Math.abs(e+GEAR-s.h)<60&&Math.abs(e+GEAR-planeAt.alt)>1:planeAt.alt<e+GEAR-1))setT(t)});
 let lastI=-1,sm=null,easeDt=0;
 function setT(tt){
   t=Math.max(pts[0].t,Math.min(pts.at(-1).t,tt));
@@ -751,7 +757,8 @@ function setT(tt){
   const iA=pts.findIndex(p=>!p.gnd),lift=iA>0&&pts[iA-1].gnd?pts[iA].t:Infinity;
   model.userData.gear.visible=!!(s.gnd||(t>=lift&&t<lift+20)||(APP&&t>APP.top&&(s.alt||0)-APP.alt<2000));
   let alt=s.h;                                                  // see heights()
-  if(s.gnd||alt<4000){const e=elevAt(ll);if(e!=null)alt=s.gnd?e+GEAR:Math.max(alt,e+GEAR)}   // never below the ground
+  if(s.gnd||alt<4000){const e=elevAt(ll);   // the map says 0 until its terrain has loaded: use it only if it fits
+    if(e!=null)alt=!s.gnd?Math.max(alt,e+GEAR):Math.abs(e+GEAR-s.h)<60?e+GEAR:alt}   // never below the ground
   planeAt={ll,alt};placeCity(ll,alt);
   aim(s,ll,alt);
   // far out, draw the plane bigger than life so it stays visible (about 60 px long)
