@@ -169,9 +169,29 @@ function make777(){
   // Boeing 777-9 in metres: x right, y up, nose at -z. Lofted from cross-sections and merged to one mesh per colour.
   // Published: length 76.7, span 71.8 (64.8 folded), height 19.5, fan 3.4 across, nacelle 4.67 across. 
   // Paint, doors and tail were matched to photos of N779XW by eye; no maker's emblem.
-  const g=new THREE.Group(),D2=THREE.DoubleSide,M=(c,o)=>new THREE.MeshLambertMaterial({color:c,...o}),over={polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2};
-  const white=M(0xf3f5f9),blue=M(0x12398f),sky=M(0x48c0ee),finc=M(0x2b9be0),grey=M(0xccd2da),dark=M(0x1d2430,over),line=M(0xa3acb9,over),
-    silver=M(0xa6afbb),black=M(0x14181f),nac=M(0xdcdfe3),lip=M(0x9da2aa),rim=M(0xeef1f4),fan=M(0x2a2f37,{side:D2}),tyre=M(0x22262c),strut=M(0xc4cad3);
+  const g=new THREE.Group(),D2=THREE.DoubleSide,over={polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2};
+  // fuselage skin: faint joints between the barrel sections and panels, and very slight ripples over the frames, which
+  // only show where something is reflected. Lines are widened to a pixel and faded with distance so they do not shimmer
+  const skinned=m=>{m.onBeforeCompile=q=>{
+      q.vertexShader=q.vertexShader.replace('void main() {','varying vec3 vS;\nvoid main() {vS=position;');
+      q.fragmentShader=q.fragmentShader.replace('void main() {',`varying vec3 vS;
+        float seam(float x,float p){float w=fwidth(x),d=abs(fract(x/p+.5)-.5)*p;return (1.-smoothstep(.012,.012+w*1.2,d))*min(1.,.03/max(w,1e-4));}
+        void main() {`)
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        float jn=max(seam(vS.z+2.1,6.4),seam(atan(vS.x,vS.y-.05)*3.1,1.95)*step(-29.,vS.z)*step(vS.z,20.));diffuseColor.rgb*=1.-.13*jn;`)
+      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+        {float w=1.-smoothstep(.05,.25,fwidth(vS.z)),e=step(-30.,vS.z);
+        normal=normalize(normal+(viewMatrix*vec4(0.,sin(vS.z*11.79)*.006*w*e+sin(vS.z*1.7+vS.x)*.004*e,0.,0.)).xyz);}`)};
+    m.customProgramCacheKey=()=>'skin';return m};
+  // surfaces: colour, roughness, then extras. Gloss paint under clear coat is one smooth coat to the eye, so a low
+  // roughness does the job of a costlier clear-coat shader. Bare metals: metalness 1 (ar = the plain colour for the AR model)
+  const M=(color,roughness,o={})=>{const {ar,...q}=o,m=new THREE.MeshStandardMaterial({color,roughness,...q});if(ar)m.userData.ar=ar;return m},metal=(c,k,ar)=>M(c,k,{metalness:1,ar});
+  const white=skinned(M(0xe9ecf0,.17,{ar:'#f3f5f9'})),blue=skinned(M(0x0d3689,.16,{ar:'#12398f'})),sky=skinned(M(0x48c0ee,.17)),finc=M(0x2b9be0,.18),    // gloss paint
+    grey=M(0xc3c9d1,.5,{ar:'#ccd2da'}),nac=M(0xd6d9dd,.3,{ar:'#dcdfe3'}),line=M(0xa3acb9,.6,over),                                                                       // satin: composite wing, cowls, panel gaps
+    dark=M(0x0c1016,.06,{ar:'#1d2430',...over}),black=M(0x0b0d10,.9,{ar:'#14181f'}),                                                        // glass; soot and shade
+    silver=metal(0xd6d9dc,.36,'#a6afbb'),lip=metal(0xc9ccd0,.32,'#9da2aa'),rim=metal(0xe8eaea,.16,'#eef1f4'),                                // aluminium: slats, brushed lip, polished edge
+    hot=metal(0xa3988a,.4,'#c4cad3'),cone=metal(0x8f8374,.45,'#a6afbb'),liner=M(0xc4cad3,.5),fan=M(0x20242b,.32,{side:D2,ar:'#2a2f37'}),                 // heat-tinted titanium, intake lining, carbon blades
+    tyre=M(0x22262c,.93),strut=M(0xc4cad3,.38);                                                                                             // rubber; painted steel (worn() finds these by colour)
   // everything hangs on b, whose y=0 is the fuselage axis: 5.35 m above the ground, which is at y=-7.4
   const b=new THREE.Group(),gear=new THREE.Group(),GY=-5.35;b.position.y=-2.05;gear.position.y=-2.05;gear.name='gear';g.add(b,gear);g.userData.gear=gear;
   const lerp=(p,q,f)=>p+(q-p)*f,seq=(n,f)=>Array.from({length:n+1},(_,i)=>f(i/n,i)),each=f=>[-1,1].forEach(f);
@@ -255,11 +275,11 @@ function make777(){
     const EY=GY+.47+2.34,EZ=-11.6,tl=.025,E=([x,y,z])=>[s*EX+x,EY+y-(z-3)*tl,EZ+z];
     const lathe=(mat,prof,o={})=>skin(mat,seq(40,q=>prof.map(([z,r])=>E([r*Math.sin(q*2*Math.PI),r*Math.cos(q*2*Math.PI),z]))),{ref:E([0,0,(prof[0][0]+prof.at(-1)[0])/2]),...o});
     const NAC=[[2.3,1.71],[1.2,1.73],[.4,1.78],[.12,1.86],[0,1.96],[.05,2.05],[.22,2.13],[.55,2.21],[1.2,2.29],[1.9,2.33],[2.8,2.335],[3.8,2.28],[4.8,2.14],[5.8,1.95],[6.7,1.76],[6.7,1.73],[5.6,1.76],[4.9,1.7]];
-    lathe(j=>j>14?black:j>7?nac:j>4?lip:j>2?rim:strut,NAC,{ref:E([0,0,900])});
+    lathe(j=>j>14?black:j>7?nac:j>4?lip:j>2?rim:liner,NAC,{ref:E([0,0,900])});
     lathe(black,[[2.35,0],[2.35,1.74]],{ref:E([0,0,5])});lathe(black,[[5,1.75],[5,0]],{ref:E([0,0,1])});
-    lathe(strut,[[4.9,1.12],[5.8,1.3],[6.8,1.22],[8,.95],[8.7,.8]]);lathe(black,[[8.68,.8],[8.4,.5]],{ref:E([0,0,2])});lathe(silver,[[8.2,.58],[8.9,.5],[9.6,.27],[10,0]]);
+    lathe(hot,[[4.9,1.12],[5.8,1.3],[6.8,1.22],[8,.95],[8.7,.8]]);lathe(black,[[8.68,.8],[8.4,.5]],{ref:E([0,0,2])});lathe(cone,[[8.2,.58],[8.9,.5],[9.6,.27],[10,0]]);
     lathe(black,[[1.22,0],[1.28,.12],[1.55,.36],[1.9,.52],[2.3,.6]]);
-    for(let k=0;k<16;k++)patch(u=>u?fan:rim,(u,v)=>{const r=lerp(.5,1.69,v),a=k*Math.PI/8+.32*v*v-.1*v+(u<.12?u*3:u)*lerp(.34,.3,v),tw=lerp(.55,.22,v);return E([r*Math.sin(a),r*Math.cos(a),1.72+tw*u+.12*Math.sin(v*3)])},6,7,E([0,0,9]));
+    for(let k=0;k<16;k++)patch(u=>u?fan:lip,(u,v)=>{const r=lerp(.5,1.69,v),a=k*Math.PI/8+.32*v*v-.1*v+(u<.12?u*3:u)*lerp(.34,.3,v),tw=lerp(.55,.22,v);return E([r*Math.sin(a),r*Math.cos(a),1.72+tw*u+.12*Math.sin(v*3)])},6,7,E([0,0,9]));
     patch(white,(u,v)=>{const a=v*4.2,z=lerp(1.32,1.85,v),r=lerp(.16,.5,v**.8)+.02;return E([r*Math.sin(a+u*.35),r*Math.cos(a+u*.35),z-.03])},1,14,E([0,0,3]));   // spiral on the spinner
     // pylon: from the top of the nacelle back under the wing
     const PY=[[-10,.04,-.4,-.9],[-8.6,.2,0,-1.2],[-6.5,.32,.1,-1.6],[-4.6,.36,.02,-1.8],[-2.6,.36,-.02,-1.85],[-.8,.3,-.05,-1.2],[.6,.18,-.05,-.5],[1.6,.08,0,-.1]];
@@ -273,7 +293,7 @@ function make777(){
   const finRows=[-1,0,.7,1.4,2.8,4.4,6,7.6,9,10.3,10.7,11].map(h=>[h,1]).concat([[11.18,.6],[FH,.02]]).map(([h,k])=>{const {le,te}=fin(h);return foil([0,FY+h],le+(1-k)*.25,te-le-(1-k)*.25,.095*k,[1,0])});
   let finMat=finc;const FB=.9,FT=FY+FH;                                                            // fin paint covers y from FB to FT
   const doc=typeof document!=='undefined',tex=(w,h,draw)=>{const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t};
-  if(doc)finMat=new THREE.MeshLambertMaterial({map:tex(1024,896,(x,W,H)=>{ // painted fin: royal blue to azure, with round dots that grow and merge towards the trailing edge
+  if(doc)finMat=new THREE.MeshStandardMaterial({roughness:.18,map:tex(1024,896,(x,W,H)=>{ // painted fin: royal blue to azure, with round dots that grow and merge towards the trailing edge
     const gr=x.createLinearGradient(W*.15,H*.35,W*.85,H*.75);gr.addColorStop(0,'#0d49b4');gr.addColorStop(.55,'#0f66c8');gr.addColorStop(1,'#1187d8');x.fillStyle=gr;x.fillRect(0,0,W,H);
     const P=40;for(let y=0,o=0;y<H+P;y+=P*.62,o=P/2-o)for(let q=o;q<W+P;q+=P){const f=Math.min(1,Math.max(0,.25+(q/W-.72*(1-y/H))*.95));x.fillStyle=`rgba(${30+f*10|0},${150+f*25|0},${232},.9)`;x.beginPath();x.ellipse(q,y,P*(.2+.27*f),P*(.24+.3*f),.5,0,7);x.fill()}})});
   skin(edge(finMat,.004),finRows);
@@ -283,12 +303,12 @@ function make777(){
   // merge: one mesh per colour and group
   for(const [to,bag] of bags)for(const [mat,o] of bag){const q=new THREE.BufferGeometry();q.setAttribute('position',new THREE.Float32BufferAttribute(o.p,3));q.setAttribute('normal',new THREE.Float32BufferAttribute(o.n,3));q.setIndex(o.i);
     if(mat===finMat&&doc)q.setAttribute('uv',new THREE.Float32BufferAttribute(o.p.flatMap((v,i)=>i%3===2?[(v-22.8)/16,(o.p[i-1]-FB)/(FT-FB)]:[]),2));
-    const m=new THREE.Mesh(q,mat);if(mat===finMat)m.userData.arColor='#2b9be0';if(mat===line)m.userData.noAR=true;to.add(m)}                     // the AR model gets a plain blue fin
+    const m=new THREE.Mesh(q,mat);if(mat===finMat||mat.userData.ar)m.userData.arColor=mat===finMat?'#2b9be0':mat.userData.ar;if(mat===line)m.userData.noAR=true;to.add(m)}                     // the AR model gets a plain blue fin
   if(doc){ // stripes and plain-type lettering that follow the surface: one mesh per picture for both sides
     const decal=(map,order,f,U=24,W=8,sides=[-1,1],flip)=>{const p=[],uv=[],ix=[];
       sides.forEach(sd=>{const o=p.length/3;for(let j=0;j<=W;j++)for(let i=0;i<=U;i++){p.push(...f(sd,i/U-.5,j/W-.5));uv.push(flip&&sd>0?1-i/U:i/U,j/W);if(i<U&&j<W){const a=o+j*(U+1)+i;ix.push(a,a+1,a+U+1,a+1,a+U+2,a+U+1)}}});
       const q=new THREE.BufferGeometry();q.setAttribute('position',new THREE.Float32BufferAttribute(p,3));q.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));q.setIndex(ix);q.computeVertexNormals();
-      const m=new THREE.Mesh(q,new THREE.MeshLambertMaterial({map,transparent:true,depthWrite:false,...over}));m.renderOrder=order;m.userData.noAR=true;b.add(m)};
+      const m=new THREE.Mesh(q,new THREE.MeshStandardMaterial({map,roughness:.18,transparent:true,depthWrite:false,...over}));m.renderOrder=order;m.userData.noAR=true;b.add(m)};
     // one line of bold type stretched to fill its picture, so it looks alike whatever font the device has
     const word=(w,h,t,col,shade)=>tex(w,h,x=>{x.font='italic 900 200px "Helvetica Neue",Helvetica,Arial,sans-serif';const m=x.measureText(t),l=m.actualBoundingBoxLeft,a=m.actualBoundingBoxAscent,p=shade?h*.07:3;
       x.setTransform((w-2*p)/(l+m.actualBoundingBoxRight),0,0,(h-2*p)/(a+m.actualBoundingBoxDescent),p,p);if(shade){x.fillStyle=shade;x.fillText(t,l+5,a+9)}x.fillStyle=col;x.fillText(t,l,a)});
@@ -343,7 +363,7 @@ function make777(){
 // ---- three.js layer: the plane, plus the track drawn at its real height with a see-through "curtain" ----
 const camera=new THREE.Camera(),planeScene=new THREE.Scene(),trackScene=new THREE.Scene();
 const LIGHTS=[];
-{const a=new THREE.HemisphereLight(0xf2f6ff,0x8f9488,1.5),d=new THREE.DirectionalLight(0xffffff,2.2);d.position.set(-.4,1,-.3);planeScene.add(a,d,d.target);LIGHTS.push([a,d])}
+{const a=new THREE.HemisphereLight(0xb0b2b6,0x6b6d68,1.5),d=new THREE.DirectionalLight(0xffffff,2.2);d.position.set(-.4,1,-.3);planeScene.add(a,d,d.target);LIGHTS.push([a,d])}   // dimmer: envSky adds the rest
 const sunDir=new THREE.Vector3(-.4,1,-.3).normalize();let sunEl=60;   // toward the sun, in local axes: x east, y up, z south
 
 // ---- sun and sky for the time of day: where the sun is, warm light near sunrise/sunset, dark at night ----
@@ -376,7 +396,32 @@ function applySun(s){
   const col=new THREE.Color(A[5]).lerp(new THREE.Color(B[5]),f),e=Math.max(el,3)*DEG,a=az*DEG;
   map.setLight({anchor:'map',position:[1.5,az,90-Math.max(el,3)],color:'#'+col.getHexString(),intensity:.45*m(4)});   // buildings
   sunEl=el;sunDir.set(Math.sin(a)*Math.cos(e),Math.sin(e),-Math.cos(a)*Math.cos(e));
+  Object.assign(envSky,{top:mixC(A[1],B[1],f),hor:mixC(A[2],B[2],f),fog:mixC(A[3],B[3],f),sun:col.clone(),dir:m(6),amb:m(7)});
   for(const [amb,dir] of LIGHTS){amb.intensity=m(7);dir.intensity=m(6);dir.color.copy(col);dir.position.copy(sunDir)}
+}
+// ---- what the plane's paint and metal reflect: a small picture of the sky, horizon, ground and the glow round the sun.
+// Redone only when the sun or the clouds have changed noticeably. envSky.cloud (0..1) greys the sky and hides the glow
+// White balance: soft light from a blue or orange sky is mostly neutralised, as a camera would; reflections keep their colour
+THREE.ShaderChunk.lights_fragment_maps=THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );',
+  'vec3 soft=getIBLIrradiance(geometryNormal);iblIrradiance+=mix(vec3(dot(soft,vec3(.21,.72,.07))),soft,.3);');
+const envSky={cloud:0,key:null,tex:null,rt:null};
+function updateEnv(){
+  const E=envSky;if(!E.top)return;
+  const d=sunDir,k=E.key;if(k&&k.d.dot(d)>.9986&&Math.abs(k.dir-E.dir)<.04&&Math.abs(k.cloud-E.cloud)<.05&&k.top===E.top)return;
+  E.key={d:d.clone(),dir:E.dir,cloud:E.cloud,top:E.top};
+  const W=256,H=128,px=E.px??=new Float32Array(W*H*4),C=x=>new THREE.Color(x),top=C(E.top),hor=C(E.hor),fog=C(E.fog),day=E.dir/2.2,
+    dull=C(0xffffff).multiplyScalar(.55*hor.g+.1*top.g),gnd=C(0x716c5f).multiplyScalar(.15+.85*day),c=C(0),clear=1-E.cloud;
+  top.lerp(dull,E.cloud*.85);hor.lerp(dull,E.cloud*.7);let lit=0,wt=0;
+  for(let y=0;y<H;y++){const el=(y+.5)/H*Math.PI-Math.PI/2,sy=Math.sin(el),cy=Math.cos(el);
+    for(let x=0;x<W;x++){const a=((x+.5)/W-.5)*2*Math.PI,s=Math.max(0,cy*Math.cos(a)*d.x+sy*d.y+cy*Math.sin(a)*d.z);
+      if(sy>0)c.copy(hor).lerp(top,1-Math.exp(-sy*4.5)).multiplyScalar(1-.2*sy);else c.copy(fog).lerp(gnd,Math.min(1,-sy*7));
+      const g=(sy>0?1:.25)*clear*day*(.9*s**90+.1*s**9),i=(y*W+x)*4;
+      px[i]=c.r+g*E.sun.r;px[i+1]=c.g+g*E.sun.g;px[i+2]=c.b+g*E.sun.b;px[i+3]=1;
+      if(sy>0){lit+=(.21*px[i]+.72*px[i+1]+.07*px[i+2])*sy*cy;wt+=sy*cy}}}
+  if(!E.tex){E.tex=new THREE.DataTexture(px,W,H,THREE.RGBAFormat,THREE.FloatType);E.tex.mapping=THREE.EquirectangularReflectionMapping;E.tex.minFilter=E.tex.magFilter=THREE.NearestFilter;E.pm=new THREE.PMREMGenerator(renderer)}
+  E.tex.needsUpdate=true;E.rt=E.pm.fromEquirectangular(E.tex,E.rt);planeScene.environment=E.rt.texture;
+  // same amount of soft light as the plain ambient light it replaces; capped so that night stays dark
+  planeScene.environmentIntensity=Math.min(1,E.amb*.55/Math.PI/(lit/wt));
 }
 const TRACK={done:0x8fd0ff,all:0xd5e6ff};                       // track colours, set with the ground style
 const model=make777();planeScene.add(model);
@@ -498,6 +543,17 @@ function placeGlow(P){
   g.style.opacity=on?Math.max(0,.95-Math.max(0,sunEl)/70)*Math.min(1,2.4-Math.max(Math.abs(x),y)):0;
   if(on)g.style.transform=`translate(${(x+1)*50*map.getContainer().clientWidth/100}px,${(1-y)*50*map.getContainer().clientHeight/100}px)`;
 }
+// The map gives one matrix with the camera inside it. Reflections need to know where the camera really is, so split
+// it into a rigid view (from the camera's place and direction) and a plain perspective; together they are the same matrix
+const planeCam=new THREE.Camera();planeCam.matrixAutoUpdate=planeCam.matrixWorldAutoUpdate=false;
+function realCamera(F){
+  const e=F.elements,row=i=>new THREE.Vector3(e[i],e[i+4],e[i+8]),X=row(0),Y=row(1),W=row(3),k=1/W.length(),V=planeCam.matrixWorldInverse;
+  const p=new THREE.Vector3(-e[12],-e[13],-e[15]).applyMatrix3(new THREE.Matrix3().set(X.x,X.y,X.z,Y.x,Y.y,Y.z,W.x,W.y,W.z).invert());   // where x, y and depth are all 0
+  const z=W.multiplyScalar(-k),x=Y.clone().addScaledVector(z,-Y.dot(z)).cross(z).normalize(),y=z.clone().cross(x);                       // z points back from the view
+  planeCam.matrixWorld.makeBasis(x,y,z).setPosition(p);planeCam.matrix.copy(planeCam.matrixWorld);V.copy(planeCam.matrixWorld).invert();
+  const P=planeCam.projectionMatrix.multiplyMatrices(F,planeCam.matrixWorld).multiplyScalar(k),q=P.elements;q[3]=q[7]=q[15]=0;q[11]=-1;    // exactly -1: how three spots a perspective
+  planeCam.projectionMatrixInverse.copy(P).invert();return planeCam;
+}
 let renderer=null,trackOrigin=null,trackLine=null,trackFull=null,curtain=null,planeAt=null;
 map.on('load',()=>map.addLayer({id:'three',type:'custom',renderingMode:'3d',
   onAdd(m,gl){renderer=new THREE.WebGLRenderer({canvas:m.getCanvas(),context:gl,antialias:true});renderer.autoClear=false;
@@ -510,7 +566,7 @@ map.on('load',()=>map.addLayer({id:'three',type:'custom',renderingMode:'3d',
     if(city.show){city.haze.uK.value=40075016.686*Math.cos(47.53*DEG)/(512*2**map.getZoom());
       camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(city.o,0)));renderer.render(city.scene,camera)}
     if(trackOrigin){camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(trackOrigin,0)));renderer.render(trackScene,camera)}
-    if(planeAt){camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(planeAt.ll,planeAt.alt)));placeShadow(planeAt.ll,planeAt.alt);placeGlow(camera.projectionMatrix);renderer.render(planeScene,camera)}
+    if(planeAt){camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(planeAt.ll,planeAt.alt)));placeShadow(planeAt.ll,planeAt.alt);placeGlow(camera.projectionMatrix);updateEnv();renderer.render(planeScene,realCamera(camera.projectionMatrix))}
   }}));
 
 // ---- drawn height: the broadcast height assumes standard air pressure, so on the runway it can be off by
@@ -982,8 +1038,8 @@ ready.then(()=>{$('base').onclick=()=>setBase(!$('base').dataset.sat);
 let cine=null,stage=null;
 const canArrive=()=>{const p=pts.at(-1);return !!(APP&&p&&p.gnd&&(p.gs||0)<15)};
 function makeStage(){
-  const D=model.userData.makeDoor(),st=new THREE.Group(),lam=c=>new THREE.MeshLambertMaterial({color:c});
-  const M={w:worn(lam(0xe9e8e2),{amt:.62,scale:1.5}),b:worn(lam(0x1c4ea0),{amt:.5,scale:2,rust:0xb9bcbd}),g:worn(lam(0x858c96),{amt:.6}),k:worn(lam(0x20242b),{kind:1,dirt:0x7d7568,amt:.55,scale:2.4}),t:worn(lam(0x8f969f),{kind:2,amt:.55,scale:2})};
+  const D=model.userData.makeDoor(),st=new THREE.Group(),lam=(c,k=.55)=>new THREE.MeshStandardMaterial({color:c,roughness:k});
+  const M={w:worn(lam(0xe9e8e2),{amt:.62,scale:1.5}),b:worn(lam(0x1c4ea0),{amt:.5,scale:2,rust:0xb9bcbd}),g:worn(lam(0x858c96),{amt:.6}),k:worn(lam(0x20242b,.93),{kind:1,dirt:0x7d7568,amt:.55,scale:2.4}),t:worn(lam(0x8f969f),{kind:2,amt:.55,scale:2})};
   // in the stairs' own space: x runs away from the plane (0 = the doorway), y up from the ground, z along the plane
   const H=D.sill+GEAR-.06,PL=1.7,N=22,run=.3,L=N*run,box=(m,x,y,z,a,b,c,rz=0)=>{const q=new THREE.Mesh(new THREE.BoxGeometry(a,b,c),m);q.position.set(x,y,z);q.rotation.z=rz;st.add(q)};
   const a=Math.atan2(H,L),S=Math.hypot(H,L);
