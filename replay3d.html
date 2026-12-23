@@ -107,6 +107,7 @@ body.cine #hide,body.cine #base,body.cine .maplibregl-control-container{opacity:
     <button id="voice" aria-pressed="false" title="Spoken alerts (approximate): bank angle past 40°, and height callouts on the final approach. Synthesized voice, typical airliner settings; the 777X's own settings are not public.">🔇 Alerts</button>
     <button id="arr" hidden title="Watch the plane at its parking spot, with a summary of the flight. The stairs and the door opening are an illustration, not recorded.">🎬 Arrival</button>
     <button id="shad" aria-pressed="true" title="Sun shadows on the plane, and the plane's shadow on the ground when it is low. Turn off if the replay stutters.">◐ Shadows on</button>
+    <button id="wx" aria-pressed="true" hidden title="The weather of the day. Cloud heights and cover, visibility, rain and snow come from airport weather reports (observed) or a weather model (est.), and cloud gaps from satellite pictures by day; the shape of each single cloud is illustrative. Turn off if the replay stutters.">☁ Weather on</button>
     <button id="share" title="Share a link that opens this flight at this moment, in this view">🔗 Share</button>
     <button id="more" aria-expanded="false" title="Show the flight readout and moments; tap the map to fold them again">▾ Expand</button>
   </div>
@@ -134,7 +135,7 @@ maplibregl.addProtocol('usgs',async(q,ac)=>{
 const BFI=[-122.32178, 47.50978, -122.27783, 47.55429];
 const map=new maplibregl.Map({container:'map',center:[-122.30,47.53],zoom:8,pitch:55,maxPitch:85,
   canvasContextAttributes:{antialias:true},centerClampedToGround:false,   // the cameras below aim at the plane, not at the ground
-  attributionControl:{compact:true,customAttribution:'track data <a href="https://www.adsb.lol/">adsb.lol</a> (ODbL)'},
+  attributionControl:{compact:true,customAttribution:'track data <a href="https://www.adsb.lol/">adsb.lol</a> (ODbL) · weather: METAR and NOAA HRRR via <a href="https://mesonet.agron.iastate.edu/">Iowa Environmental Mesonet</a>, GOES via <a href="https://www.earthdata.nasa.gov/gibs">NASA GIBS</a>'},
   style:{version:8,
     sources:{
       osm:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,maxzoom:19,
@@ -368,10 +369,11 @@ function applySun(s){
   const {el,az}=sunPos(t,s.lat,s.lon);
   let i=0;while(i<SKY.length-2&&el>SKY[i+1][0])i++;
   const A=SKY[i],B=SKY[i+1],f=Math.max(0,Math.min(1,(el-A[0])/(B[0]-A[0]))),m=(k)=>A[k]+(B[k]-A[k])*f;
-  map.setSky({'sky-color':mixC(A[1],B[1],f),'horizon-color':mixC(A[2],B[2],f),'fog-color':mixC(A[3],B[3],f),
+  const sky=WX.sky({'sky-color':mixC(A[1],B[1],f),'horizon-color':mixC(A[2],B[2],f),'fog-color':mixC(A[3],B[3],f),
     'sky-horizon-blend':.7,'horizon-fog-blend':.75,'fog-ground-blend':.35});
-  city.haze.uHaze.value.set(mixC(A[3],B[3],f));for(const q of city.mats)q.emissiveIntensity=Math.max(0,Math.min(1,(3-el)/7));
-  for(const l of['osm','s2','usgs','bfi'])map.setPaintProperty(l,'raster-brightness-max',m(4));
+  map.setSky(sky);
+  city.haze.uHaze.value.set(sky['fog-color']);for(const q of city.mats)q.emissiveIntensity=Math.max(0,Math.min(1,(3-el)/7));
+  for(const l of['osm','s2','usgs','bfi'])map.setPaintProperty(l,'raster-brightness-max',m(4)*WX.map);
   map.setPaintProperty('shade','hillshade-illumination-direction',Math.round(az)%360);
   const col=new THREE.Color(A[5]).lerp(new THREE.Color(B[5]),f),e=Math.max(el,3)*DEG,a=az*DEG;
   map.setLight({anchor:'map',position:[1.5,az,90-Math.max(el,3)],color:'#'+col.getHexString(),intensity:.45*m(4)});
@@ -379,6 +381,7 @@ function applySun(s){
   if(map.getLayer('buildings'))map.setPaintProperty('buildings','fill-extrusion-color','#'+new THREE.Color(0xd3d2cd).multiplyScalar(Math.max(.03,m(4)**2.4)).getHexString());
   sunEl=el;sunDir.set(Math.sin(a)*Math.cos(e),Math.sin(e),-Math.cos(a)*Math.cos(e));
   for(const [amb,dir] of LIGHTS){amb.intensity=m(7);dir.intensity=m(6);dir.color.copy(col);dir.position.copy(sunDir)}
+  WX.bases();
 }
 const TRACK={done:0x8fd0ff,all:0xd5e6ff};                       // track colours, set with the ground style
 const model=make777();planeScene.add(model);
@@ -429,7 +432,7 @@ function placeShadow(ll,alt){
       a.setXYZ(i,x,(e??g0)-alt+.15,z)}
     a.needsUpdate=true;sheet.visible=true;
     const slant=h/sy;far=D+slant+len;
-    sheet.material.opacity=.55*Math.max(0,1-h/2500)*Math.min(1,(sunEl-1)/4);
+    sheet.material.opacity=.55*Math.max(0,1-h/2500)*Math.min(1,(sunEl-1)/4)*WX.shade;
     // the sun is a disc half a degree wide, so the edge blurs with distance
     sunLight.shadow.radius=Math.max(cine?.4:1,Math.min(8,.0046*slant/(2*H/SHN)));
   }else sunLight.shadow.radius=1;
@@ -497,7 +500,7 @@ function placeCity(ll,alt){                              // which buildings to s
 // the sun's glow in the picture, when it is in view
 function placeGlow(P){
   const g=$('glow'),v=new THREE.Vector4(sunDir.x*9e4,sunDir.y*9e4,sunDir.z*9e4,1).applyMatrix4(P),x=v.x/v.w,y=v.y/v.w,on=v.w>0&&sunEl>-1&&Math.abs(x)<1.7&&y<2.2&&y>-1;
-  g.style.opacity=on?Math.max(0,.95-Math.max(0,sunEl)/70)*Math.min(1,2.4-Math.max(Math.abs(x),y)):0;
+  g.style.opacity=on?WX.sun**2*Math.max(0,.95-Math.max(0,sunEl)/70)*Math.min(1,2.4-Math.max(Math.abs(x),y)):0;
   if(on)g.style.transform=`translate(${(x+1)*50*map.getContainer().clientWidth/100}px,${(1-y)*50*map.getContainer().clientHeight/100}px)`;
 }
 let renderer=null,trackOrigin=null,trackLine=null,trackFull=null,curtain=null,planeAt=null;
@@ -512,7 +515,7 @@ map.on('load',()=>map.addLayer({id:'three',type:'custom',renderingMode:'3d',
     if(city.show){city.haze.uK.value=40075016.686*Math.cos(47.53*DEG)/(512*2**map.getZoom());
       camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(city.o,0)));renderer.render(city.scene,camera)}
     if(trackOrigin){camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(trackOrigin,0)));renderer.render(trackScene,camera)}
-    if(planeAt){camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(planeAt.ll,planeAt.alt)));placeShadow(planeAt.ll,planeAt.alt);placeGlow(camera.projectionMatrix);renderer.render(planeScene,camera)}
+    if(planeAt){camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(planeAt.ll,planeAt.alt)));WX.back();placeShadow(planeAt.ll,planeAt.alt);placeGlow(camera.projectionMatrix);renderer.render(planeScene,camera);WX.front()}
   }}));
 
 // ---- drawn height: the broadcast height assumes standard air pressure, so on the runway it can be off by
@@ -628,6 +631,7 @@ function open(d){
   info={reg:d.r,type:d.t,desc:d.desc,label:d.label,icao:d.icao};
   // estimated wind / true airspeed / Mach / IAS from a weather model (scripts/add_winds.py): [t, wind from, wind kt, TAS, Mach, IAS]
   info.air=(d.air||[]).map(x=>[d.timestamp+x[0],...x.slice(1)]);
+  WX.load(d);
   const all=[];let lastAlt=null;
   for(const e of d.trace){
     if(e[1]==null||e[2]==null)continue;
@@ -713,6 +717,343 @@ async function useLeg(i){
   if(f){const u='flights/ar/'+f.replace(/\.json(\.gz)?$/,'')+'.usdz';
     fetch(u,{method:'HEAD'}).then(r=>{if(r.ok){ar.href=u;ar.hidden=false}}).catch(()=>{})}
 }
+
+// ---- weather ------------------------------------------------------------------------------
+// Clouds, haze, rain or snow and contrails from the flight file's "wx" list (scripts/add_weather.py): cloud heights
+// and cover are data (METAR reports near airports, else a weather model), and the holes and edges follow GOES satellite
+// pictures by day. The shape of each single cloud is made up from noise fixed to the ground position, so it is the same
+// every time. Drawn by marching rays through the cloud layers at low resolution, once for what lies behind the plane
+// and once for what lies in front of it. Flights without "wx" are drawn as before.
+const WX=(()=>{
+  const NB=128,HM=14000,PT=24000,PT2=79000,FAR=220000;
+  const W={on:true,sun:1,amb:1,map:1,shade:1};                    // factors 0..1 used by applySun and placeShadow
+  let D=null,K=null,atlas=null,base=null,frameAt=0,slow=0,q=1,gpu=null;
+  const small=matchMedia('(pointer:coarse)').matches;
+  const cov=new Float32Array(NB),lit=new Float32Array(NB),S={t:NaN,sk:1,pr:0,ct:0,row:0,n:0,max:0};
+  const clamp=(x,a=0,b=1)=>x<a?a:x>b?b:x,sm=(a,b,x)=>{x=clamp((x-a)/(b-a));return x*x*(3-2*x)},hOf=i=>HM*(i/(NB-1))**2,iOf=h=>Math.sqrt(clamp(h/HM))*(NB-1);
+  const sig=h=>.02-.0186*sm(5000,8500,h);                         // cloud thickness per metre: high ice cloud is thin
+  const pick=(A,h)=>{const i=iOf(h),a=Math.floor(i),b=Math.min(NB-1,a+1);return A[a]+(A[b]-A[a])*(i-a)};
+  const active=()=>W.on&&!!D;
+
+  // ---- data: one height profile (cover, and light coming down from above) for each row of the list
+  function load(d){
+    D=null;atlas?.dispose();atlas=null;S.t=NaN;$('wx').hidden=true;Object.assign(W,{sun:1,amb:1,map:1,shade:1});
+    if(!Array.isArray(d.wx)||!d.wx.length)return;
+    const T=d.timestamp,rows=d.wx.map(r=>{
+      const c=new Float32Array(NB),l=new Float32Array(NB).fill(1);
+      for(const [b,t,p] of r[5]){let hit=false;
+        const Z=Math.min(.7*(t-b),p<60?900:450),put=(i,v)=>{if(v>c[i])c[i]=v;hit=true};
+        for(let i=0;i<NB;i++){const u=(hOf(i)-b)/(t-b||1);if(u>=0&&u<=1)put(i,p/100*(b<60?1:sm(-.02,.1,u))*(1-sm(t-Z,t+Z*.1,hOf(i))))}
+        if(!hit)put(Math.round(iOf((b+t)/2)),p/100);              // thinner than one step
+        for(let i=0;i<NB;i++){const dz=t-Math.max(b,hOf(i));if(dz>0)l[i]*=1-p/100*(1-Math.exp(-sig((b+t)/2)*dz*.6))}}
+      return {t:T+r[0],vis:r[1],pr:r[2],ct:r[3],ob:r[4],L:r[5],c,l}});
+    D={rows,obs:(d.wx_obs||[]).map(o=>({id:o[0],t:T+o[1],txt:o[2],km:o[3]})),w:d.wx_wind||[0,0,0,0],sat:(d.wx_sat||[]).map(s=>[T+s[0],...s.slice(1)]),lon:d.trace[0][2],lat:d.trace[0][1],t0:T};
+    $('wx').hidden=false;
+    const f=new URLSearchParams(location.search).get('f'),mine=D;
+    if(D.sat.length&&f&&!$('file').files.length){const im=new Image();im.onload=()=>{if(D!==mine)return;
+        const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const g=c.getContext('2d');g.drawImage(im,0,0);
+        const px=g.getImageData(0,0,c.width,c.height).data,r=new Uint8Array(c.width*c.height);for(let i=0;i<r.length;i++)r[i]=px[i*4];
+        atlas=new THREE.DataTexture(r,c.width,c.height,THREE.RedFormat);atlas.minFilter=atlas.magFilter=THREE.LinearFilter;atlas.unpackAlignment=1;atlas.needsUpdate=true;
+        map.triggerRepaint()};
+      im.src='flights/wx/'+f.replace(/\.json(\.gz)?$/,'')+'.webp'}
+  }
+  function state(){
+    if(S.t===t)return;S.t=t;
+    const R=D.rows;let i=0;while(i<R.length-2&&R[i+1].t<=t)i++;
+    const a=R[i],b=R[Math.min(i+1,R.length-1)],f=b.t>a.t?clamp((t-a.t)/(b.t-a.t)):0,near=f<.5?a:b;
+    S.row=near;S.max=0;
+    for(let k=0;k<NB;k++){cov[k]=a.c[k]+(b.c[k]-a.c[k])*f;lit[k]=a.l[k]+(b.l[k]-a.l[k])*f;if(cov[k]>S.max)S.max=cov[k]}
+    const ex=v=>v?3/(v*1000):0;S.haze=ex(a.vis)+(ex(b.vis)-ex(a.vis))*f;
+    S.pr=near.pr;S.f=f;S.a=a;S.b=b;
+  }
+
+  // ---- hooks for applySun: sky colours, light and shadow
+  const hex=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)/255),col={sky:[.4,.6,.9],hz:[.9,.93,.98]};
+  function sky(s){
+    W.sun=W.amb=W.map=W.shade=1;if(!active())return s;
+    state();const h=planeAt?.alt??0,o=(1-pick(lit,h))*S.sk,g=clamp(S.haze*3000);
+    const grey=(c,k)=>{const [r,y,b]=hex(c),l=(.3*r+.5*y+.2*b)*(1-.16*o);return mixC(c,'#'+[l*.97,l,l*1.03].map(v=>Math.round(clamp(v)*255).toString(16).padStart(2,'0')).join(''),k)};
+    const out={...s,'sky-color':grey(s['sky-color'],Math.max(o*.75,g*.6)),'horizon-color':grey(s['horizon-color'],Math.max(o*.9,g)),'fog-color':grey(s['fog-color'],Math.max(o*.9,g)),
+      'fog-ground-blend':.7-.45*Math.max(g,.5*o)};
+    col.sky=hex(out['sky-color']);col.hz=hex(out['horizon-color']);
+    W.map=1-.2*(1-pick(lit,0))*S.sk;return out;
+  }
+  const bases=()=>{base=LIGHTS.map(([a,d])=>[a.intensity,d.intensity])};
+  function light(){
+    // away from airports the model tends to say too much cloud: go by how cloudy the satellite picture is
+    const l=1-(1-pick(lit,planeAt.alt))*S.sk;W.sun=.08+.92*l;W.amb=1-.12*(1-l);W.shade=1-(1-pick(lit,0))*S.sk;
+    base?.forEach(([a,d],i)=>{LIGHTS[i][0].intensity=a*W.amb;LIGHTS[i][1].intensity=d*W.sun});
+  }
+
+  // ---- shaders
+  const VS=`in vec3 position;out vec2 ndc;void main(){ndc=position.xy;gl_Position=vec4(position.xy,0.,1.);}`;
+  const MARCH=`precision highp float;precision highp int;precision highp sampler3D;
+in vec2 ndc;
+uniform vec3 uEye,uD0,uDx,uDy,uSun,cLit,cAmb,cHaze;
+uniform float uAlt,uGround,uDp,uHaze,uSatW,uSatN,uMax,uPix,uSil;
+uniform vec2 uSlab[4],uSatS,uSatOff;uniform int uN;
+uniform vec4 uOffL,uOffH,uFA,uFB;uniform vec4 uCA,uCB;uniform vec2 uK;uniform float uFX;
+uniform sampler2D tProf,tPat,tSat;uniform sampler3D tDet;
+layout(location=0) out vec4 oF;layout(location=1) out vec4 oB;layout(location=2) out vec4 oD;
+const float HM=14000.;
+vec2 prof(float h){return textureLod(tProf,vec2((sqrt(clamp(h/HM,0.,1.))*127.+.5)/128.,.5),0.).rg;}
+// one satellite frame: c = its cell in the sheet (u0,v0,du,dv), f = place in the frame for local metres (u=f.x+x*f.z)
+vec2 sat(vec2 p,vec4 c,vec4 f){vec2 u=f.xy+p*f.zw,e=min(u,1.-u);
+  return vec2(textureLod(tSat,c.xy+clamp(u,.006,.994)*c.zw,0.).r,smoothstep(0.,.1,min(e.x,e.y)));}
+float dens(vec3 p,float d,bool fine){             // p local metres, d distance from the camera
+  float h=uAlt+p.y,hi=smoothstep(5000.,8000.,h);
+  vec2 q=p.xz*uK;vec4 o=h>6000.?uOffH:uOffL;
+  float lod=clamp(log2(d*uPix/94.),0.,3.5);
+  float n=textureLod(tPat,(q+o.xy)/vec2(24000.),lod).r*.68+textureLod(tPat,(q.yx+o.zw)/79000.,max(0.,lod-1.7)).g*.32;
+  n=clamp((n-.5)*1.3+.5,0.,1.);
+  float dt=0.;vec3 w=vec3(q.x+o.x,h*1.4,q.y+o.y);
+  if(d<30000.){dt=(texture(tDet,w/1000.).r-.5)*smoothstep(30000.,8000.,d);
+    if(fine&&d<4000.)dt=dt*.7+(texture(tDet,w/250.).r-.5)*.45*smoothstep(4000.,800.,d);}
+  // large billows that change with height, so that thick layers are not pulled into curtains
+  n+=(textureLod(tDet,vec3(q.x+o.x,h*1.6,q.y+o.y)/4000.,0.).r-.5)*.42*(1.-hi)*smoothstep(60000.,20000.,d);
+  float C=prof(h+(dt*110.+(n-.5)*90.)*(1.-.5*hi)).r;
+  if(C<.004)return 0.;
+  if(uSatW>0.){vec2 u=p.xz+uSatOff*h,a=sat(u,uCA,uFA),b=sat(u,uCB,uFB);float wa=a.y*(1.-uFX)+.0001,wb=b.y*uFX+.0001;
+    float s=(a.x*wa+b.x*wb)/(wa+wb),k=uSatW*max(a.y,b.y);
+    s=clamp(s+uSatN*exp(-dot(p.xz,p.xz)/9e8),0.,1.);              // agrees with the report around the plane, with the picture further out
+    C=mix(C,clamp(C/max(uMax,.12),0.,1.)*s,k);}
+  float soft=.10+.13*lod+.25*hi;
+  return clamp((C*1.17-n-dt*(.38-.2*hi)*(1.-.6*smoothstep(.85,1.,C)))/soft,0.,1.);}
+float sigma(float h,float d){return mix(.02,.0014,smoothstep(5000.,8500.,h))*mix(.17,1.,smoothstep(uDp*.8,uDp+2200.,d));}   // thinner around the plane, so it never vanishes
+float hzT(float y0,float ry,float d){             // haze between the camera and distance d; it thins out with height
+  const float H=700.;float a=exp(-max(y0-uGround,0.)/H),k=ry/H;
+  return uHaze*a*(abs(k*d)<1e-3?d:(1.-exp(-clamp(k*d,-20.,40.)))/k);}
+void main(){
+  vec3 rd=normalize(uD0+ndc.x*uDx+ndc.y*uDy);
+  float y0=uAlt+uEye.y,ry=abs(rd.y)<1e-5?1e-5:rd.y;
+  float dG=ry<0.?max(0.,(y0-uGround)/-ry):${FAR}.,dE=ry<0.?max(1.,y0/-ry):${FAR}.;
+  float jit=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
+  vec3 cF=vec3(0.),cB=vec3(0.);float tF=1.,tB=1.,mF=0.,mB=0.;
+  float vs=max(dot(rd,uSun),0.),sil=(pow(vs,12.)*.35+pow(vs,90.)*.5)*uSil;
+  float sun=1.;
+  for(int s=0;s<4;s++){
+    if(s>=uN||tF*tB<.02)break;
+    vec2 L=uSlab[ry<0.?uN-1-s:s];
+    float a=(L.x-y0)/ry,b=(L.y-y0)/ry,t0=max(min(a,b),0.),t1=min(max(a,b),min(dE,${FAR}.));
+    if(t1<=t0+1.)continue;
+    float s0=max(t0,uDp*.12),r=pow(max(t1/s0,1.001),1./float(STEPS)),t=s0*pow(r,jit*.95),pt=t0,px=0.;
+    for(int i=0;i<STEPS;i++){
+      if(t>t1)t=t1;
+      vec3 p=uEye+rd*t;float x=dens(p,t,true),st=t-pt;
+      if(x>0.){
+        float ts=pt;
+        if(px<=0.&&st>40.){float lo=pt,hi=t;for(int k=0;k<4;k++){float m=.5*(lo+hi);if(dens(uEye+rd*m,m,true)>0.)hi=m;else lo=m;}ts=hi;}   // find the edge
+        float te=min(ts+45.+ts*.004,t);vec3 e=uEye+rd*te;float h=uAlt+e.y;
+        if(tF*tB>.35)sun=exp(-1.5*dens(e+uSun*170.,te,false)-.9*dens(e+uSun*520.,te,false));
+        vec2 pf=prof(h);
+        float up=mix(1.12,1.,pf.g);
+        vec3 c=cAmb*up+cLit*(pf.g*.9+.1)*sun+cLit*sil*(1.-x)*pf.g;
+        c=mix(c,cHaze,1.-exp(-te/95000.));
+        float T=exp(-sigma(h,te)*max(x,.35*float(st>200.))*max(t-ts,min(.3*st,300.)));
+        // split the step at the plane
+        float inF=clamp((uDp-ts)/max(t-ts,1.),0.,1.),TF=pow(T,inF),TB=T/max(TF,1e-4);
+        float aF=tF*(1.-TF),aB=tB*(1.-TB);
+        cF+=c*aF;mF+=ts*aF;tF*=TF;cB+=c*aB;mB+=te*aB;tB*=TB;
+        if(tF*tB<.02)break;
+      }
+      if(t>=t1)break;
+      px=x;pt=t;t=max(t*r,t+6.);
+    }
+  }
+  float aF=1.-tF,aB=1.-tB,dF=aF>.004?mF/aF:uDp*.5,dZ=min(dG,40000.)*.25,dB=aB>.004?mB/aB:dZ;
+  float all=1.-exp(-hzT(y0,ry,dG)),h1=1.-exp(-hzT(y0,ry,min(dG,uDp))),hc=1.-exp(-hzT(y0,ry,min(dG,dB)));
+  float h2=1.-(1.-all)/max(1.-h1,1e-3);hc=1.-(1.-hc)/max(1.-h1,1e-3);hc=clamp(hc,0.,1.);
+  float fade=UFADE,g=(jit-.5)/255.;
+  oF=vec4(cF*(1.-h1)+cHaze*h1,1.-tF*(1.-h1))*fade+g;
+  oB=vec4(cB*(1.-hc)+cHaze*(hc*aB+tB*h2),1.-tB*(1.-h2))*fade+g;
+  oF=clamp(oF,0.,1.);oB=clamp(oB,0.,1.);
+  oD=vec4(log2(max(min(dF,uDp),1.)),log2(max(mix(min(dZ,dB),dB,smoothstep(.02,.25,aB)),1.)),0.,1.);
+}`;
+  const PUT=`precision highp float;in vec2 ndc;uniform sampler2D tC,tD;uniform mat4 uP;uniform vec3 uEye,uD0,uDx,uDy;uniform vec2 uZ;uniform float uBack,uMaxD;out vec4 o;
+void main(){vec2 u=ndc*.5+.5,q=texture(tD,u).rg;o=texture(tC,u);if(o.a<.006)discard;
+  float d=min(exp2(uBack>.5?q.y:q.x),uMaxD);
+  vec4 c=uP*vec4(uEye+normalize(uD0+ndc.x*uDx+ndc.y*uDy)*d,1.);
+  gl_FragDepth=c.w>0.?clamp(mix(uZ.x,uZ.y,c.z/c.w*.5+.5),0.,uZ.y-1e-6):0.;}`;
+  // 3 x 3 average of the marched pictures: hides the grain of the low resolution
+  const BLUR=`precision highp float;in vec2 ndc;uniform sampler2D tF,tB,tD;layout(location=0) out vec4 oF;layout(location=1) out vec4 oB;layout(location=2) out vec4 oD;
+void main(){ivec2 c=ivec2(gl_FragCoord.xy),m=textureSize(tF,0)-1;oF=oB=oD=vec4(0.);
+  for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){ivec2 q=clamp(c+ivec2(x,y),ivec2(0),m);oF+=texelFetch(tF,q,0);oB+=texelFetch(tB,q,0);oD+=texelFetch(tD,q,0);}
+  oF/=9.;oB/=9.;oD/=9.;}`;
+  const cam0=new THREE.Camera(),mk=o=>{const s=new THREE.Scene();s.add(o);o.frustumCulled=false;return s};
+
+  // ---- one-time GPU parts: noise pictures, targets, materials
+  function setup(){
+    let seed=7;const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
+    // cloud pattern: smooth noise in several sizes that tiles, then ranked so that "below c" covers exactly the share c
+    const rank=v=>{const r=new Uint8Array(v.length);Uint32Array.from(v.keys()).sort((a,b)=>v[a]-v[b]).forEach((k,i)=>r[k]=i*256/v.length);return r};
+    const N=256,grid=n=>Float32Array.from({length:n*n},rnd),noise=oct=>{const v=new Float32Array(N*N);
+      for(const [n,a] of oct){const g=grid(n);for(let y=0;y<N;y++)for(let x=0;x<N;x++){const X=x/N*n,Y=y/N*n,i=X|0,j=Y|0,f=X-i,h=Y-j,u=f*f*(3-2*f),w=h*h*(3-2*h),I=(i+1)%n,J=(j+1)%n;
+        v[y*N+x]+=a*((g[j*n+i]*(1-u)+g[j*n+I]*u)*(1-w)+(g[J*n+i]*(1-u)+g[J*n+I]*u)*w)}}
+      return rank(v)};
+    const A=noise([[5,1],[11,.8],[23,.6],[47,.4],[96,.22]]),B=noise([[4,1],[9,.8],[21,.5],[50,.3]]),pat=new Uint8Array(N*N*2);
+    for(let i=0;i<N*N;i++){pat[2*i]=A[i];pat[2*i+1]=B[i]}
+    const tPat=new THREE.DataTexture(pat,N,N,THREE.RGFormat);tPat.wrapS=tPat.wrapT=THREE.RepeatWrapping;tPat.magFilter=THREE.LinearFilter;tPat.minFilter=THREE.LinearMipmapLinearFilter;tPat.generateMipmaps=true;tPat.needsUpdate=true;
+    // billows: distance to scattered points, in two sizes
+    const M=32,dv=new Float32Array(M**3),cells=[4,9].map(n=>[n,Float32Array.from({length:n**3*3},rnd)]);
+    for(let z=0,i=0;z<M;z++)for(let y=0;y<M;y++)for(let x=0;x<M;x++,i++){let v=0;
+      cells.forEach(([n,g],o)=>{const X=x/M*n,Y=y/M*n,Z=z/M*n,a=X|0,b=Y|0,c=Z|0;let m=9;
+        for(let k=-1;k<2;k++)for(let j=-1;j<2;j++)for(let h=-1;h<2;h++){const q=(((c+k+n)%n)*n*n+((b+j+n)%n)*n+(a+h+n)%n)*3,dx=a+h+g[q]-X,dy=b+j+g[q+1]-Y,dz=c+k+g[q+2]-Z,e=dx*dx+dy*dy+dz*dz;if(e<m)m=e}
+        v+=Math.min(1,Math.sqrt(m))*(o?.35:.65)});dv[i]=v}
+    const det=rank(dv);
+    const tDet=new THREE.Data3DTexture(det,M,M,M);tDet.format=THREE.RedFormat;tDet.minFilter=tDet.magFilter=THREE.LinearFilter;tDet.wrapS=tDet.wrapT=tDet.wrapR=THREE.RepeatWrapping;tDet.unpackAlignment=1;tDet.needsUpdate=true;
+    const pd=new Uint8Array(NB*4),tProf=new THREE.DataTexture(pd,NB,1);tProf.minFilter=tProf.magFilter=THREE.LinearFilter;
+    const none=new THREE.DataTexture(new Uint8Array(4),1,1);none.needsUpdate=true;
+    const v2=()=>new THREE.Vector2(),v3=()=>new THREE.Vector3(),v4=()=>new THREE.Vector4(),u=v=>({value:v});
+    const ray={uEye:u(v3()),uD0:u(v3()),uDx:u(v3()),uDy:u(v3())};
+    const U={...ray,uSun:u(sunDir),cLit:u(v3()),cAmb:u(v3()),cHaze:u(v3()),uAlt:u(0),uGround:u(0),uDp:u(270),uHaze:u(0),uSatW:u(0),uSatN:u(0),uMax:u(0),uPix:u(.002),uSil:u(1),uFade:u(1),
+      uSlab:u([v2(),v2(),v2(),v2()]),uN:u(0),uSatOff:u(v2()),uOffL:u(v4()),uOffH:u(v4()),uFA:u(v4()),uFB:u(v4()),uCA:u(v4()),uCB:u(v4()),uFX:u(0),uK:u(v2()),
+      tProf:u(tProf),tPat:u(tPat),tSat:u(none),tDet:u(tDet)};
+    const quad=new THREE.BufferGeometry();quad.setAttribute('position',new THREE.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
+    const raw=(fs,uniforms,o)=>new THREE.RawShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:VS,fragmentShader:fs,uniforms,...o});
+    const march=mk(new THREE.Mesh(quad,raw(MARCH.replace('UFADE','uFade').replace('uniform vec2 uSlab','uniform float uFade;uniform vec2 uSlab').replace(/STEPS/g,small?'20':'26'),U,{depthTest:false,depthWrite:false,blending:THREE.NoBlending})));
+    const [ra,rt]=[0,1].map(()=>{const r=new THREE.WebGLRenderTarget(4,4,{count:3,depthBuffer:false,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,generateMipmaps:false});r.textures[2].type=THREE.HalfFloatType;return r});
+    const blur=mk(new THREE.Mesh(quad,raw(BLUR,{tF:u(ra.textures[0]),tB:u(ra.textures[1]),tD:u(ra.textures[2])},{depthTest:false,depthWrite:false,blending:THREE.NoBlending})));
+    const put=(k,back)=>{const pu={...ray,tC:u(rt.textures[k]),tD:u(rt.textures[2]),uP:u(new THREE.Matrix4()),uZ:u(v2()),uBack:u(back),uMaxD:u(1e6)};
+      const s=mk(new THREE.Mesh(quad,raw(PUT,pu,{depthTest:true,depthWrite:false,transparent:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor})));s.pu=pu;return s};
+    // contrails: two ribbons along the path flown, turned toward the camera
+    const CN=48,cg=new THREE.BufferGeometry(),cp=new Float32Array(CN*4*3),cd=new Float32Array(CN*4*3),ca=new Float32Array(CN*4*3),ci=[];
+    for(let r=0;r<2;r++)for(let i=0;i<CN-1;i++){const o=r*CN*2+i*2;ci.push(o,o+1,o+2,o+1,o+3,o+2)}
+    for(const [k,a] of[['position',cp],['dir',cd],['wsa',ca]])cg.setAttribute(k,new THREE.BufferAttribute(a,3).setUsage(THREE.DynamicDrawUsage));cg.setIndex(ci);
+    const trailU={uP:u(new THREE.Matrix4()),uEye:ray.uEye,uC:u(v3())};
+    const trail=mk(new THREE.Mesh(cg,new THREE.RawShaderMaterial({glslVersion:THREE.GLSL3,uniforms:trailU,transparent:true,depthWrite:false,side:THREE.DoubleSide,
+      vertexShader:`in vec3 position,dir,wsa;uniform mat4 uP;uniform vec3 uEye;out float s,a;void main(){vec3 v=position-uEye;float d=length(v);vec3 n=cross(dir,v);n/=max(length(n),1e-3);
+        s=wsa.y;a=wsa.z*smoothstep(15.,160.,d);gl_Position=uP*vec4(position+n*wsa.x*wsa.y,1.);}`,
+      fragmentShader:`precision highp float;in float s,a;uniform vec3 uC;out vec4 o;void main(){float e=1.-s*s;o=vec4(uC,a*e*e);}`})));
+    // rain or snow: streaks in a box that travels with the camera
+    const RN=small?350:600,rp=new Float32Array(RN*6),re=new Float32Array(RN*2);for(let i=0;i<RN;i++){for(let k=0;k<3;k++)rp[i*6+k]=rp[i*6+3+k]=rnd();re[i*2+1]=1}
+    const rg=new THREE.BufferGeometry();rg.setAttribute('position',new THREE.BufferAttribute(rp,3));rg.setAttribute('e',new THREE.BufferAttribute(re,1));
+    const rainU={uP:trailU.uP,uEye:ray.uEye,uMove:u(v3()),uVel:u(v3()),uC:u(v4())};
+    const rain=mk(new THREE.LineSegments(rg,new THREE.RawShaderMaterial({glslVersion:THREE.GLSL3,uniforms:rainU,transparent:true,depthWrite:false,
+      vertexShader:`in vec3 position;in float e;uniform mat4 uP;uniform vec3 uEye,uMove,uVel;out float a;void main(){vec3 p=(fract(position+uMove/60.)-.5)*60.;float d=length(p);
+        a=smoothstep(30.,18.,d)*smoothstep(2.,6.,d)*(1.-.7*e);gl_Position=uP*vec4(uEye+p-uVel*e,1.);}`,
+      fragmentShader:`precision highp float;in float a;uniform vec4 uC;out vec4 o;void main(){o=vec4(uC.rgb,uC.a*a);}`})));
+    return {U,march,blur,ra,rt,back:put(1,1),front:put(0,0),pd,tProf,none,trail,trailU,cg,cp,cd,ca,CN,rain,rainU,rg,inv:new THREE.Matrix4(),v:v4(),range:null,key:{m:new Float64Array(16)},mv:[0,0,0]};
+  }
+
+  // ---- each frame: set the numbers, march the clouds, lay the far part over the map
+  const unproj=(x,y,z,o)=>{const v=gpu.v.set(x,y,z,1).applyMatrix4(gpu.inv);return o.set(v.x/v.w,v.y/v.w,v.z/v.w)};
+  const TA=new THREE.Vector3(),TB=new THREE.Vector3();
+  const mod=(x,m)=>((x%m)+m)%m;let show=false,wet=false,trailOn=false;
+  function back(){
+    show=wet=trailOn=false;if(!active()||!planeAt)return;
+    state();light();gpu??=setup();
+    const g=gpu,U=g.U,P=camera.projectionMatrix,alt=planeAt.alt,[lon,lat]=planeAt.ll,cl=Math.cos(lat*DEG);
+    g.inv.copy(P).invert();
+    {const v=g.v.set(0,0,1,0).applyMatrix4(g.inv);U.uEye.value.set(v.x/v.w,v.y/v.w,v.z/v.w)}
+    const E=U.uEye.value,D0=U.uD0.value,z=.5;
+    unproj(0,0,z,TA);D0.copy(TA).sub(E);const k=1/D0.length();D0.multiplyScalar(k);
+    unproj(1,0,z,TB).sub(TA).multiplyScalar(k);U.uDx.value.copy(TB);unproj(0,1,z,TB).sub(TA).multiplyScalar(k);U.uDy.value.copy(TB);
+    const Dp=Math.max(60,E.length()),cv=map.getCanvas();
+    if(!g.range||performance.now()-g.range[2]>3000){const r=renderer.getContext().getParameter(2928);g.range=[r[0],r[1],performance.now()]}   // DEPTH_RANGE
+    // occupied heights, at most four spans
+    let n=0;const L=U.uSlab.value;
+    for(let i=0,on=false;i<NB;i++){const c=cov[i]>.004;if(c&&!on){if(n===4){n=3}else L[n].x=hOf(Math.max(0,i-1))-60;n++}if(c)L[n-1].y=hOf(Math.min(NB-1,i+1))+60;on=c}
+    U.uN.value=n;U.uHaze.value=S.haze;show=n>0||S.haze>0;
+    const gr=elevAt(planeAt.ll)??0;
+    if(show){
+      for(let i=0;i<NB;i++){g.pd[i*4]=cov[i]*255;g.pd[i*4+1]=lit[i]*255}g.tProf.needsUpdate=true;
+      U.uAlt.value=alt;U.uGround.value=Math.min(gr,alt-5);U.uDp.value=Dp;U.uMax.value=S.max;
+      U.uFade.value=(1-.6*sm(3500,14000,Dp))*(1-sm(80000,200000,Dp));                       // from far out the map must stay readable
+      // noise is fixed to the ground (metres east and south of the start of the flight) and drifts with the mean wind
+      const kx=Math.cos(D.lat*DEG)/cl,x=(lon-D.lon)*111320*Math.cos(D.lat*DEG),zz=-(lat-D.lat)*111320,dt=t-D.t0,w=D.w;U.uK.value.set(kx,1);
+      const off=(o,e,no,c)=>{const X=x-e*dt+c,Z=zz+no*dt+c;o.value.set(mod(X,PT),mod(Z,PT),mod(Z,PT2),mod(X,PT2))};
+      off(U.uOffL,w[0],w[1],0);off(U.uOffH,w[2],w[3],9100);
+      // satellite: the two pictures around this moment, joined in time
+      let sw=0;S.sk=1;
+      if(atlas){const F=D.sat;let i=0;while(i<F.length-2&&F[i+1][0]<=t)i++;const a=F[i],b=F[Math.min(i+1,F.length-1)],rows=atlas.image.height/128;
+        const cell=(o,j)=>o.value.set((j%8)/8,Math.floor(j/8)/rows,1/8,1/rows),fr=(o,f)=>{const mx=1/(111320*cl);
+          o.value.set((lon-f[1])/(f[3]-f[1]),(f[4]-lat)/(f[4]-f[2]),mx/(f[3]-f[1]),1/111320/(f[4]-f[2]))};
+        cell(U.uCA,i);cell(U.uCB,Math.min(i+1,F.length-1));fr(U.uFA,a);fr(U.uFB,b);U.uFX.value=b[0]>a[0]?clamp((t-a[0])/(b[0]-a[0])):0;
+        const late=Math.max(a[0]-t,t-b[0],0);sw=1-sm(900,2700,late);
+        // clouds appear pushed away from the satellite by their height: undo that
+        const sl=a[5],dl=(lon-sl)*DEG,cz=Math.cos(lat*DEG)*Math.cos(dl),R=6.61,vz=Math.atan2(Math.sqrt(1-cz*cz)*R,R*cz-1),az=Math.atan2(Math.sin(dl),Math.sin(lat*DEG)*Math.cos(dl));
+        U.uSatOff.value.set(Math.sin(az),-Math.cos(az)).multiplyScalar(Math.min(2.5,Math.tan(vz))*(cz>0?1:0));
+        // how cloudy the picture is within about 10 km of the plane, against the report or model
+        let s=0,c=0;for(const [f,q] of[[a,i],[b,Math.min(i+1,F.length-1)]]){const m=f===a?1-U.uFX.value:U.uFX.value,px=(lon-f[1])/(f[3]-f[1])*128,py=(f[4]-lat)/(f[4]-f[2])*128,A=atlas.image;
+          for(let y=-3;y<4;y++)for(let x=-3;x<4;x++){const X=Math.round(px+x),Y=Math.round(py+y);if(X<0||Y<0||X>127||Y>127)continue;s+=m*A.data[(Math.floor(q/8)*128+Y)*A.width+q%8*128+X]/255;c+=m}}
+        U.uSatN.value=c>5?clamp(S.max-s/c,-1,1)*(S.row.ob>=0?1:0):0;S.sk=S.row.ob<0&&c>5?1-sw*(1-clamp(s/c/Math.max(S.max,.12))):1;U.tSat.value=atlas}
+      U.uSatW.value=sw;
+      const c=sunLight.color,b=clamp((base?.[0][1]??2.2)/2.2),day=sm(-6,8,sunEl),h=col.hz,s=col.sky,o=(1-pick(lit,alt))*S.sk;
+      U.cHaze.value.set(...h);U.uSil.value=day*(1-o);
+      const am=i=>(h[i]*.55+(.3*s[0]+.5*s[1]+.2*s[2])*.3+s[i]*.15)*.78;U.cAmb.value.set(am(0),am(1),am(2));
+      const li=.42*b*sm(-3,4,sunEl);U.cLit.value.set(c.r*li,c.g*li,c.b*li);
+      // resolution: about 110,000 pixels on a phone, 200,000 on a computer, less if playback stutters
+      const now=performance.now(),ms=now-frameAt;frameAt=now;if(playing){slow=slow*.9+Math.min(ms,200)*.1;if(slow>30&&q>.35){q*=.85;slow=22}else if(slow<18&&q<1)q=Math.min(1,q*1.003)}
+      const sc=Math.min(1,Math.sqrt((small?110000:200000)*q/(cv.width*cv.height))),rw=Math.max(8,Math.round(cv.width*sc)),rh=Math.max(8,Math.round(cv.height*sc));
+      if(Math.abs(g.rt.width-rw)>rw*.04||Math.abs(g.rt.height-rh)>rh*.04){g.ra.setSize(rw,rh);g.rt.setSize(rw,rh)}
+      U.uPix.value=2*U.uDy.value.length()/g.rt.height;
+      // paused with the same view (map tiles still arriving): the last picture still holds
+      let same=g.key.t===t&&g.key.a===atlas&&g.key.s===sunAt&&g.key.w===g.rt.width&&g.key.h===g.rt.height;for(let i=0;i<16;i++)if(g.key.m[i]!==P.elements[i])same=false;
+      if(!same){g.key.t=t;g.key.a=atlas;g.key.s=sunAt;g.key.w=g.rt.width;g.key.h=g.rt.height;g.key.m.set(P.elements);
+        renderer.setRenderTarget(g.ra);renderer.render(g.march,cam0);renderer.setRenderTarget(g.rt);renderer.render(g.blur,cam0);renderer.setRenderTarget(null)}
+      for(const s of[g.back,g.front]){s.pu.uP.value.copy(P);s.pu.uZ.value.set(g.range[0],g.range[1])}
+      g.front.pu.uMaxD.value=Math.max(5,Dp-45*model.scale.x);
+      renderer.render(g.back,cam0);
+    }
+    g.trailU.uP.value.copy(P);contrail(g,cl);precip(g,alt);
+  }
+  // contrails: only where the air at the plane's height is cold and moist enough
+  const ctAt=tt=>{const R=D.rows;let lo=0,hi=R.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(R[m].t<=tt)lo=m;else hi=m}
+    const a=R[lo],b=R[hi],f=b.t>a.t?clamp((tt-a.t)/(b.t-a.t)):0;return a.ct+(b.ct-a.ct)*f};
+  function contrail(g,cl){
+    const now=ctAt(t);if(now<.3&&ctAt(t-120)<.3)return;
+    const s=pts[idxAt(t)],v=Math.max(80,(s.gs||0)*.5144),k=model.scale.x,life=now>1.2?700:22,w=D.w;
+    const put=(i,x,y,z,dx,dy,dz,wd,al)=>{for(let r=0;r<2;r++){const m=(r?1:-1)*10.5*k,h=Math.hypot(dx,dz)||1,o=(r*g.CN*2+i*2)*3;
+      for(let e=0;e<2;e++){const j=o+e*3;g.cp[j]=x-dz/h*m;g.cp[j+1]=y-3*k;g.cp[j+2]=z+dx/h*m;g.cd[j]=dx;g.cd[j+1]=dy;g.cd[j+2]=dz;g.ca[j]=wd;g.ca[j+1]=e?1:-1;g.ca[j+2]=al}}};
+    let X=0,Y=0,Z=0;
+    for(let i=0;i<g.CN;i++){
+      const age=(45*k)/v+life*(i/(g.CN-1))**2.2,tt=t-age,j=idxAt(tt),a=pts[j],b=pts[Math.min(j+1,pts.length-1)],f=b.t>a.t?clamp((tt-a.t)/(b.t-a.t)):0;
+      const x=(a.lon+(b.lon-a.lon)*f-planeAt.ll[0])*111320*cl+w[2]*age,z=-(a.lat+(b.lat-a.lat)*f-planeAt.ll[1])*111320-w[3]*age,y=a.h+(b.h-a.h)*f-planeAt.alt;
+      const c=tt<pts[0].t||(a.alt||0)<15000?0:clamp(ctAt(tt)),sp=age-45*k/v;
+      put(i,x,y,z,X-x,Y-y,Z-z,(1.4+Math.min(sp,12)*1.1+Math.sqrt(sp)*3)*k,.8*c*sm(0,.05,sp)*(1-i/(g.CN-1))**.7/(1+sp*.004));X=x;Y=y;Z=z}
+    for(const q of['position','dir','wsa'])g.cg.attributes[q].needsUpdate=true;
+    const a=g.U.cAmb.value,l=g.U.cLit.value;if(!show){const h=col.hz;g.trailU.uC.value.set(...h)}else g.trailU.uC.value.set(clamp(a.x+l.x),clamp(a.y+l.y),clamp(a.z+l.z));
+    trailOn=true;
+  }
+  let rt0=0;
+  function precip(g,alt){
+    if(!S.pr)return;let base0=0;for(let i=0;i<NB;i++)if(cov[i]>.5){base0=hOf(i)+150;break}
+    if(alt+g.U.uEye.value.y>base0||g.U.uEye.value.length()>1500)return;
+    const now=performance.now(),dt=playing?Math.min(.05,(now-rt0)/1000):0;rt0=now;
+    const s=pts[idxAt(t)],v=follow()?(s.gs||0)*.5144:0,b=(sm_trk())*DEG,snow=S.pr<0,fall=snow?1.6:8,V=g.rainU.uVel.value.set(-Math.sin(b)*v,-fall,Math.cos(b)*v),m=g.mv;
+    m[0]=mod(m[0]+V.x*dt,60);m[1]=mod(m[1]+V.y*dt,60);m[2]=mod(m[2]+V.z*dt,60);g.rainU.uMove.value.set(...m);
+    V.multiplyScalar(snow?.03:.03+.06/(1+v/20));const l=col.hz,k=snow?1.02:.92;g.rainU.uC.value.set(clamp(l[0]*k),clamp(l[1]*k),clamp(l[2]*k),snow?.9:.6);
+    g.rg.setDrawRange(0,2*Math.round((small?350:600)*(.4+.2*Math.abs(S.pr))));wet=true;
+  }
+  const sm_trk=()=>pts[idxAt(t)].trk||0;
+  function front(){
+    if(!gpu)return;
+    if(trailOn)renderer.render(gpu.trail,cam0);
+    if(show)renderer.render(gpu.front,cam0);
+    if(wet)renderer.render(gpu.rain,cam0);
+  }
+
+  // ---- readout: what was reported, or "est." from the model
+  const WORD={FEW:'few clouds',SCT:'scattered clouds',BKN:'mostly cloudy',OVC:'overcast',VV:'sky hidden'},ft=v=>(Math.round(v/100)*100).toLocaleString('en-US')+' ft';
+  function text(){
+    if(!active())return null;state();const r=S.row,o=D.obs[r.ob];
+    if(o){const L=[...o.txt.matchAll(/(FEW|SCT|BKN|OVC|VV)(\d{3})/g)],c=L.find(m=>/BKN|OVC|VV/.test(m[1]))||L.at(-1);
+      const p=r.pr?['','light ','','heavy '][Math.abs(r.pr)]+(r.pr<0?'snow':'rain'):'';
+      return `${c?WORD[c[1]]+' '+ft(c[2]*100):o.txt}${p?', '+p:''}${r.vis?', visibility '+(r.vis/1.609<3?(r.vis/1.609).toFixed(1).replace('.0',''):Math.round(r.vis/1.609))+' mi':''} <span class="k">observed, ${o.id} ${clock(o.t)}</span>`}
+    const L=r.L.reduce((m,l)=>!m||l[2]>m[2]?l:m,null),h=planeAt?.alt??0;
+    return (L?(h>L[0]&&h<L[1]?'in or near cloud':(h>L[1]?'cloud below, top ':'cloud above, base ')+ft((h>L[1]?L[1]:L[0])/FT)):'clear')+' <span class="k">est.</span>';
+  }
+  function set(on){
+    W.on=on;$('wx').textContent=on?'☁ Weather on':'☁ Weather off';$('wx').setAttribute('aria-pressed',on);
+    try{localStorage.setItem('replay3d-weather',on?'1':'0')}catch(e){}
+    sunAt=-1e9;if(pts.length)setT(t);
+  }
+  $('flight').addEventListener('change',()=>{$('file').value=''});   // a track file opened before has no satellite pictures of its own
+  $('wx').onclick=()=>set(!W.on);
+  try{if(localStorage.getItem('replay3d-weather')==='0')set(false)}catch(e){}
+  return Object.assign(W,{load,sky,bases,back,front,text});
+})();
+// ---- end of weather -----------------------------------------------------------------------
 
 // ---- playback -----------------------------------------------------------------------------
 function idxAt(tt){let lo=0,hi=pts.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(pts[m].t<=tt)lo=m;else hi=m-1}return lo}
@@ -805,6 +1146,7 @@ const TIPS={GS:'Ground speed: speed over the ground, wind included (measured)',
   TAS:'True airspeed: speed through the air = ground speed minus the wind (estimate, wind from a weather model)',
   MACH:'Mach: true airspeed as a fraction of the speed of sound at that height (estimate)',
   IAS:'Indicated airspeed: what the pilots\u2019 speed tape shows (estimate unless broadcast)',
+  WX:'Weather: observed = airport weather report (METAR), cloud height above the airport; est. = weather model, height above sea level',
   WIND:'Wind at the plane\u2019s height, direction it blows from (weather model estimate)'};
 // nearest weather-model air sample within 2 minutes, or null
 function airAt(tt){const A=info.air||[];if(!A.length)return null;let lo=0,hi=A.length-1;
@@ -823,6 +1165,7 @@ function readout(s){
   const bk=s.gnd?null:s.roll??s.eb;
   if(s.eg!=null&&!s.gnd)items.push(['G',s.eg.toFixed(1)+' <span class="k">est.</span>']);
   if(bk!=null)items.push(['BANK',Math.abs(bk).toFixed(0)+'°'+(Math.round(bk)<0?' L':Math.round(bk)>0?' R':'')+(s.roll==null?' <span class="k">est.</span>':'')]);
+  const wq=WX.text();if(wq)items.push(['WX',wq]);
   $('read').innerHTML=(head.length?`<span><b>${head[0]}</b></span>`:'')+items.map(([k,v],i)=>`<span${i?'':' id="clock"'}>${k?`<span class="k"${TIPS[k]?` title="${TIPS[k]}"`:''}>${k}</span>`:''}${v}</span>`).join('');
 }
 

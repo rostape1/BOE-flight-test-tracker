@@ -35,6 +35,22 @@ Nothing else from the archive is stored. To redo a day, run the workflow by hand
   [Open-Meteo's Historical Forecast API](https://open-meteo.com/en/docs/historical-forecast-api) (`scripts/add_winds.py`),
   and subtracts the wind from the ground speed. Model winds at cruise height are usually within 10-20 kt.
 
+## Weather in the 3D replay
+The clouds, haze, rain and snow follow the real weather of each flight (`scripts/add_weather.py`, run by the daily job;
+the "Weather on/off" button hides them):
+- **Observed:** near airports, the cloud heights and amounts, visibility and rain or snow come from the airport's own
+  report (METAR). The readout's **WX** item names the airport and the time of the report.
+- **Estimated ("est."):** away from airports, and for cloud tops and high cloud, they come from NOAA's HRRR weather model.
+  Contrails appear where that model's temperature and humidity would allow them.
+- **Satellite:** by day, where the cloud and the gaps are follows GOES pictures (about 3 km detail, a new one every 20
+  minutes or 100 km). Snow on the ground can look like cloud to it.
+- **Illustrative:** the shape of each single cloud is made up; near the plane, cloud is drawn thinner than real so the plane
+  stays visible, and mean wind for the flight moves the clouds along.
+
+Data: METAR archive and HRRR soundings from the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/) (Iowa
+State University), HRRR by NOAA. Satellite: NOAA GOES GeoColor. We acknowledge the use of imagery provided by services from
+NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).
+
 ## Sounds
 
 `sounds/bank-angle.mp3` (the 3D replay's "Bank angle, bank angle" alert) was made by the site owner
