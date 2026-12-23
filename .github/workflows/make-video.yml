@@ -1,0 +1,38 @@
+# Makes the vertical highlights video (1080x1920 MP4) of one flight and keeps it with the "videos" release, where the
+# 3D replay's download button finds it. Takes about half an hour. Start it by hand: Actions > Make highlights video.
+name: Make highlights video
+on:
+  workflow_dispatch:
+    inputs:
+      flight:
+        description: "Flight file name without .json.gz, e.g. 2026-12-18_BOE003_1059 (empty = the newest flight)"
+        default: ""
+permissions:
+  contents: write
+concurrency:
+  group: make-video
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq ffmpeg
+          npm install --no-save --no-package-lock playwright@1
+          npx playwright install --with-deps chromium
+      - name: Draw the video
+        env:
+          FLIGHT: ${{ inputs.flight }}
+        run: |
+          [ -n "$FLIGHT" ] || FLIGHT=$(basename "$(ls flights/*.json.gz | sort | tail -1)" .json.gz)
+          [ -f "flights/$FLIGHT.json.gz" ] || { echo "No such flight: $FLIGHT"; exit 1; }
+          echo "FLIGHT=$FLIGHT" >> "$GITHUB_ENV"
+          node scripts/make_video.mjs "$FLIGHT" "$FLIGHT.mp4" 3
+      - name: Keep it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view videos >/dev/null 2>&1 || gh release create videos --latest=false --title "Highlights videos" --notes "Vertical highlights videos made from the 3D replay. Unofficial: real flight data, recreated in 3D. Ground: USGS; EOX Sentinel-2 cloudless (CC BY-NC-SA 4.0, non-commercial); map data (c) OpenStreetMap contributors. Flight data: adsb.lol."
+          gh release upload videos "$FLIGHT.mp4" --clobber

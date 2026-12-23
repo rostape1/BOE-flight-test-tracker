@@ -62,6 +62,17 @@ NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data 
   (`&arrive=1` in a link). Position, times and numbers are from the recording; stairs and door are an illustration.
 - `badge.svg` was redrawn from a photo of a Boeing flight-test badge. This is an unofficial family page.
 
+## Highlights film and vertical video
+**✨ Highlights** in the 3D replay plays a film of about 30 to 70 seconds: takeoff, up to five of the flight's marked moments, landing,
+then the arrival scene. `&highlights=1` in a link starts it. Buildings standing between the camera and the plane are left out of
+the film shots. Bank angles and G are estimates from the track, marked "est.", and can be too high where positions are rough.
+
+`node scripts/make_video.mjs 2026-12-18_BOE003_1059 out.mp4` draws a 15-30 second vertical version (1080x1920, 30 fps, H.264 with a
+silent sound track) frame by frame; it needs Playwright and ffmpeg. The **Make highlights video** action does the same on GitHub and
+keeps the MP4 with the `videos` release, at
+`https://github.com/rostape1/BOE-flight-test-tracker/releases/download/videos/<flight>.mp4`. The arrival card then shows a download
+button. The satellite pictures are for non-commercial use only, and the credits in the video must stay.
+
 ## Sounds
 
 `sounds/bank-angle.mp3` (the 3D replay's "Bank angle, bank angle" alert) was made by the site owner

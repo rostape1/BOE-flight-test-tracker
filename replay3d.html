@@ -64,6 +64,21 @@ body.min #play{min-width:0}
 body.cine #look{background:linear-gradient(rgba(255,214,160,.10),rgba(255,206,150,.05) 55%,rgba(20,40,80,.12)),radial-gradient(ellipse at 55% 45%,transparent 48%,rgba(6,14,34,.42) 100%)}
 body.cine header,body.cine .panel{display:none}
 body.cine{grid-template-rows:1fr;background:#05080f}
+/* highlights film: the dark between two shots (with a title at the start) and the caption */
+#veil{position:absolute;inset:0;z-index:4;background:#05080f;color:#fff;opacity:0;pointer-events:none;transition:opacity .35s;display:grid;place-content:center;text-align:center;gap:6px}
+#veil.on{opacity:1}#veil b{font-size:clamp(24px,6vw,40px);line-height:1.15}#veil span{font-size:15px;color:#c6d6f5}
+#cap{position:absolute;left:28px;bottom:calc(max(5%,env(safe-area-inset-bottom)) + 22px);z-index:3;color:#fff;opacity:0;transform:translateY(10px);transition:opacity .5s,transform .5s;pointer-events:none;text-shadow:0 1px 10px rgba(0,10,40,.75),0 0 2px rgba(0,10,40,.6);display:grid;gap:2px;border-left:4px solid var(--sky);padding-left:12px}
+#cap.on{opacity:1;transform:none}#cap b{font-size:clamp(20px,4.6vw,30px);line-height:1.15}#cap span{font-size:15px}
+@media(max-width:700px){#cap{left:16px}}
+/* vertical video (scripts/make_video.mjs): text stays clear of the app's own buttons at the top, right and bottom */
+#vtop,#vcred{display:none}
+body.vid #vtop{display:grid;gap:3px;position:absolute;z-index:3;left:0;right:0;top:15%;text-align:center;color:#fff;text-shadow:0 1px 12px rgba(0,10,40,.8),0 0 2px rgba(0,10,40,.6)}
+body.vid #vtop b{font-size:32px;line-height:1.1}body.vid #vtop span{font-size:17px}
+body.vid #vcred{display:block;position:absolute;z-index:7;left:16px;right:16px;bottom:15.5%;font-size:9px;line-height:1.45;color:#fff;opacity:.8;text-shadow:0 0 4px #000,0 0 2px #000}
+body.vid .bar{display:none}body.vid #cap{bottom:21%}body.vid #cap b{font-size:32px}body.vid #cap span{font-size:18px}
+body.vid #veil,body.vid #cap,body.vid #card,body.vid #card dl div{transition:none;transform:none}
+body.vid #card{bottom:20.5%;max-height:none;right:16px;left:16px}body.vid #card .bt{display:none}
+@media(prefers-reduced-motion:reduce){#veil,#cap{transition:none}}
 /* arrival scene: film bars and the flight summary card */
 .bar{position:absolute;left:0;right:0;top:0;height:0;background:#05080f;z-index:4;transition:height 1s cubic-bezier(.3,0,.2,1);pointer-events:none}
 .bar.b{top:auto;bottom:0}
@@ -78,7 +93,8 @@ body.cine #hide,body.cine #base,body.cine .maplibregl-control-container{opacity:
 #card dl div{opacity:0;transform:translateY(8px);transition:opacity .5s,transform .5s;transition-delay:calc(var(--i)*.13s + .3s)}
 #card.on dl div{opacity:1;transform:none}
 #card dt{font-size:11.5px;color:#a9c0ea}#card dd{margin:1px 0 0;font:700 17px/1.2 var(--mono)}#card dd small{font-size:11px;font-weight:400;color:#c6d6f5}
-#card .bt{display:flex;gap:8px;margin-top:14px}#card .bt button{flex:1;white-space:nowrap;background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.35)}
+#card .bt{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}#card .bt button{flex:1 1 40%;white-space:nowrap;background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.35)}
+#card .bt a{flex:1 1 40%;text-align:center;text-decoration:none;white-space:nowrap;box-sizing:border-box;font:700 14px var(--mono);padding:4px 8px;border-radius:3px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff}#card .bt a[hidden]{display:none}
 #card .bt button:first-child{background:#fff;color:var(--blue)}
 @media(max-width:700px){#card{left:10px;right:10px;width:auto;top:auto;bottom:calc(6% + 8px);transform:none;max-height:56%;padding:12px 14px}
   #card .hd{margin-bottom:8px}#card .hd img{width:36px;height:36px}#card h2{font-size:16px}#card dl{grid-template-columns:repeat(3,1fr);gap:7px 10px;padding-top:9px}#card dd{font-size:14px}#card dt{font-size:10.5px}#card .bt{margin-top:10px}}
@@ -97,7 +113,7 @@ body.cine #hide,body.cine #base,body.cine .maplibregl-control-container{opacity:
     <label class="file">Open file…<input type="file" id="file" accept=".json,.gz,application/json,application/gzip"></label>
   </div>
 </header>
-<div id="map"><div id="alert" hidden></div><div id="look" aria-hidden="true"><i id="glow"></i></div><div class="bar" aria-hidden="true"></div><div class="bar b" aria-hidden="true"></div><section id="card" aria-label="Flight summary" hidden></section><button id="base" title="Switch the ground between satellite photos and the street map">🗺 Map</button><button id="hide" aria-pressed="false" title="Full screen: only the map, Play and the time slider">⤢ Full screen</button></div>
+<div id="map"><div id="alert" hidden></div><div id="look" aria-hidden="true"><i id="glow"></i></div><div id="veil" aria-hidden="true"><b></b><span></span></div><div id="vtop" aria-hidden="true"><b></b><span></span></div><div id="vcred" aria-hidden="true">Unofficial · real flight data, recreated in 3D<br>adsb.lol · USGS · EOX Sentinel-2 cloudless · © OpenStreetMap · NOAA · NASA</div><div id="cap" aria-live="polite"><b></b><span></span></div><div class="bar" aria-hidden="true"></div><div class="bar b" aria-hidden="true"></div><section id="card" aria-label="Flight summary" hidden></section><button id="base" title="Switch the ground between satellite photos and the street map">🗺 Map</button><button id="hide" aria-pressed="false" title="Full screen: only the map, Play and the time slider">⤢ Full screen</button></div>
 <section class="panel">
   <div class="ctl">
     <button id="play" disabled>▶ Play</button>
@@ -105,6 +121,7 @@ body.cine #hide,body.cine #base,body.cine .maplibregl-control-container{opacity:
     <label>Speed <select id="speed" title="Replay speed: 1× is real time"><option>1</option><option>10</option><option>30</option><option selected>60</option><option>120</option><option>300</option></select>×</label>
     <label>View <select id="view"><option value="chase" selected>Chase</option><option value="side">Side</option><option value="top">Above</option><option value="free">Free</option></select></label>
     <button id="voice" aria-pressed="false" title="Spoken alerts (approximate): bank angle past 40°, and height callouts on the final approach. Synthesized voice, typical airliner settings; the 777X's own settings are not public.">🔇 Alerts</button>
+    <button id="film" hidden title="A short film of this flight: takeoff, its best moments and the landing. Tap the picture to stop.">✨ Highlights</button>
     <button id="arr" hidden title="Watch the plane at its parking spot, with a summary of the flight. The stairs and the door opening are an illustration, not recorded.">🎬 Arrival</button>
     <button id="shad" aria-pressed="true" title="Sun shadows on the plane, and the plane's shadow on the ground when it is low. Turn off if the replay stutters.">◐ Shadows on</button>
     <button id="wx" aria-pressed="true" hidden title="The weather of the day. Cloud heights and cover, visibility, rain and snow come from airport weather reports (observed) or a weather model (est.), and cloud gaps from satellite pictures by day; the shape of each single cloud is illustrative. Turn off if the replay stutters.">☁ Weather on</button>
@@ -504,7 +521,7 @@ function wallTex(kind,lit){                              // one repeat = 8 m alo
   }
   const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t}
 async function loadCity(){
-  city.state=1;
+  city.state=1;city.list=[];city.cut=[];
   try{
     const [d,img]=await Promise.all([fetch('bfi/buildings.json').then(r=>{if(!r.ok)throw 0;return r.json()}),
       fetch('bfi/roofs.webp').then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>createImageBitmap(b,{imageOrientation:'flipY'}))]);
@@ -522,25 +539,41 @@ async function loadCity(){
       const [H,B,E]=[r[0]/10,r[1]/10,r[2]/10],P=[];let x=0,z=0;for(let j=3;j<r.length;j+=2){x+=r[j];z+=r[j+1];P.push([x/5,z/5])}
       let A=0;P.forEach((p,j)=>{const q=P[(j+1)%P.length];A+=p[0]*q[1]-q[0]*p[1]});A/=2;if(A<0)P.reverse();A=Math.abs(A);
       const kind=far?'office':H<=8&&A<350?'house':A>1200&&H<22?'metal':'office',cell=far?'f':Math.floor(P[0][0]/1300)+','+Math.floor(P[0][1]/1300)+',';
-      const pal=PAL[kind];C.set(pal[(i*7+(A|0))%pal.length]);const col=C.clone(),lo=E+B-(B?0:5),hi=E+H,w=bag(cell,kind);let u=0;
+      const pal=PAL[kind];C.set(pal[(i*7+(A|0))%pal.length]);const col=C.clone(),lo=E+B-(B?0:5),hi=E+H,w=bag(cell,kind),w0=w.p.length;let u=0;
       P.forEach((p,j)=>{const q=P[(j+1)%P.length],dx=q[0]-p[0],dz=q[1]-p[1],l=Math.hypot(dx,dz);if(l<.1)return;const N=[dz/l,0,-dx/l],u1=u+l/8,v0=(lo-hi)/7;
         const a=[p[0],lo,p[1]],b=[q[0],lo,q[1]],c=[q[0],hi,q[1]],e=[p[0],hi,p[1]];                                 // windows hang from the roof line down
         tri(w,[a,c,b],[[u,v0],[u1,0],[u1,v0]],col,N);tri(w,[a,e,c],[[u,v0],[u,0],[u1,0]],col,N);u=u1});
-      const t=bag(cell,far?'flat':'photo'),uv=p=>[(p[0]-bx)/bw,1-(p[1]-bz)/bh],rc=far?new THREE.Color(0x9a9c9e).multiplyScalar(.8+.4*((i*13%7)/7)):col;
+      const t=bag(cell,far?'flat':'photo'),t0=t.p.length,uv=p=>[(p[0]-bx)/bw,1-(p[1]-bz)/bh],rc=far?new THREE.Color(0x9a9c9e).multiplyScalar(.8+.4*((i*13%7)/7)):col;
       if(kind==='house'&&P.length<=6){const m=P.reduce((a,p)=>[a[0]+p[0]/P.length,a[1]+p[1]/P.length],[0,0]),top=hi+Math.min(2.6,.17*Math.sqrt(A));   // hipped roof
         P.forEach((p,j)=>{const q=P[(j+1)%P.length];tri(t,[[p[0],hi,p[1]],[q[0],hi,q[1]],[m[0],top,m[1]]],[uv(p),uv(q),uv(m)],rc)})}
-      else for(const f of THREE.ShapeUtils.triangulateShape(P.map(p=>new THREE.Vector2(...p)),[]))tri(t,f.map(j=>[P[j][0],hi,P[j][1]]),f.map(j=>uv(P[j])),rc)};
+      else for(const f of THREE.ShapeUtils.triangulateShape(P.map(p=>new THREE.Vector2(...p)),[]))tri(t,f.map(j=>[P[j][0],hi,P[j][1]]),f.map(j=>uv(P[j])),rc);
+      if(!far)city.list.push({P,hi,parts:[[w,w0,w.p.length],[t,t0,t.p.length]]})};
     d.near.forEach((r,i)=>build(r,false,i));await new Promise(r=>setTimeout(r));d.far.forEach((r,i)=>build(r,true,i));
-    for(const b of bags.values()){const q=new THREE.BufferGeometry();q.setAttribute('position',new THREE.Float32BufferAttribute(b.p,3));q.setAttribute('normal',new THREE.Float32BufferAttribute(b.n,3));
+    for(const b of bags.values()){const q=new THREE.BufferGeometry();q.setAttribute('position',b.at=new THREE.Float32BufferAttribute(b.p,3));q.setAttribute('normal',new THREE.Float32BufferAttribute(b.n,3));
       q.setAttribute('uv',new THREE.Float32BufferAttribute(b.uv,2));q.setAttribute('color',new THREE.Float32BufferAttribute(b.c,3));city.scene.add(new THREE.Mesh(q,M[b.k]))}
     city.o=d.o;city.state=2;sunAt=-1e9;if(pts.length)setT(t);
   }catch(e){city.state=3}
+}
+// takes away the buildings that stand between the camera and the plane in a film scene; no sights = put all back.
+// a sight is [camera lng/lat, its height, target lng/lat, its height]
+function clearView(sights){
+  if(city.state!==2)return;
+  for(const [b,at,old] of city.cut){b.at.array.set(old,at);b.at.needsUpdate=true}
+  const had=city.cut.length;city.cut=[];
+  const mx=111320*Math.cos(city.o[1]*DEG),xz=l=>[(l[0]-city.o[0])*mx,-(l[1]-city.o[1])*111320],Q=[];
+  for(const [f,fa,g,ga] of sights||[]){const a=xz(f),c=xz(g);for(let i=0;i<=40;i++){const u=i/40;Q.push([a[0]+(c[0]-a[0])*u,a[1]+(c[1]-a[1])*u,fa+(ga-fa)*u])}}
+  if(Q.length)for(const o of city.list){
+    const P=o.P;if(Math.abs(P[0][0]-Q[0][0])>900||Math.abs(P[0][1]-Q[0][1])>900)continue;
+    const inside=Q.some(q=>{if(q[2]>o.hi+3)return false;let r=false;for(let i=0,j=P.length-1;i<P.length;j=i++)if((P[i][1]>q[1])!==(P[j][1]>q[1])&&q[0]<(P[j][0]-P[i][0])*(q[1]-P[i][1])/(P[j][1]-P[i][1])+P[i][0])r=!r;return r});
+    if(inside)for(const [b,at,to] of o.parts){city.cut.push([b,at,b.at.array.slice(at,to)]);b.at.array.fill(0,at,to);b.at.needsUpdate=true}}
+  if(had||city.cut.length)sunAt=-1e9;
 }
 function placeCity(ll,alt){                              // which buildings to show: ours around Seattle, the map's plain ones elsewhere
   const near=Math.hypot(ll[1]-47.53,(ll[0]+122.302)*.675)<.25;
   if(near&&!city.state&&alt<4500)loadCity();
   city.show=near&&city.state===2&&alt<5000;
-  const plain=!near||city.state===3;if(city.plain!==plain&&map.getLayer('buildings')){city.plain=plain;map.setLayoutProperty('buildings','visibility',plain?'visible':'none')}
+  const plain=(!near||city.state===3)&&!((film||cine)&&alt>700&&alt<2500);   // over high ground the map engine lets them float in close-ups
+  if(city.plain!==plain&&map.getLayer('buildings')){city.plain=plain;map.setLayoutProperty('buildings','visibility',plain?'visible':'none')}
 }
 // the sun's glow in the picture, when it is in view
 function placeGlow(P){
@@ -628,6 +661,7 @@ function offset(ll,brg,dist){const R=6371008.8,d=dist/R,b=brg*DEG,la=ll[1]*DEG,l
   const la2=Math.asin(Math.sin(la)*Math.cos(d)+Math.cos(la)*Math.sin(d)*Math.cos(b));
   return [(lo+Math.atan2(Math.sin(b)*Math.sin(d)*Math.cos(la),Math.cos(d)-Math.sin(la)*Math.sin(la2)))/DEG,la2/DEG]}
 function aim(s,ll,alt){
+  if(film){film.aim(s,ll,alt);return}
   if(cine)return;                                               // the arrival scene moves the camera itself
   const v=$('view').value,trk=s.trk||0;let from,fa;
   if(v==='free')return;
@@ -765,8 +799,8 @@ async function useLeg(i){
   if(c.length===3&&c.every(Number.isFinite)){Object.assign(cam,{ang:c[0],elev:c[1],dist:c[2]});setT(t)}
   if($('view').value==='free'&&mv.length===5&&mv.every(Number.isFinite))
     map.jumpTo({center:[mv[0],mv[1]],zoom:mv[2],bearing:mv[3],pitch:mv[4]});
-  findEvents();drawProfile();$('arr').hidden=!canArrive();
-  if(q.get('arrive')&&canArrive())arrive();
+  findEvents();drawProfile();$('arr').hidden=!canArrive();$('film').hidden=!filmShots().length;
+  if(q.get('highlights')&&filmShots().length)playFilm();else if(q.get('arrive')&&canArrive())arrive();
   atcInfo();
   $('to2d').href='replay.html'+location.search;
   // an AR diorama of this flight, if one has been made (opens in AR Quick Look on iPhone/iPad/Vision Pro)
@@ -814,6 +848,8 @@ const WX=(()=>{
         map.triggerRepaint()};
       im.src='flights/wx/'+f.replace(/\.json(\.gz)?$/,'')+'.webp'}
   }
+  // how much cloud there is at a moment and height, 0..1
+  const cloudAt=(tt,h)=>{if(!active())return 0;const r=D.rows.reduce((m,x)=>Math.abs(x.t-tt)<Math.abs(m.t-tt)?x:m);return Math.max(pick(r.c,h-150),pick(r.c,h),pick(r.c,h+150))};
   function state(){
     if(S.t===t)return;S.t=t;
     const R=D.rows;let i=0;while(i<R.length-2&&R[i+1].t<=t)i++;
@@ -1108,7 +1144,7 @@ void main(){ivec2 c=ivec2(gl_FragCoord.xy),m=textureSize(tF,0)-1;oF=oB=oD=vec4(0
   $('flight').addEventListener('change',()=>{$('file').value=''});   // a track file opened before has no satellite pictures of its own
   $('wx').onclick=()=>set(!W.on);
   try{if(localStorage.getItem('replay3d-weather')==='0')set(false)}catch(e){}
-  return Object.assign(W,{load,sky,bases,back,front,text});
+  return Object.assign(W,{load,cloudAt,sky,bases,back,front,text});
 })();
 // ---- end of weather -----------------------------------------------------------------------
 
@@ -1128,7 +1164,7 @@ function stateAt(tt){
     trk:angLerp(a.trk,b.trk,f),vr:f<.5?a.vr:b.vr,ias:f<.5?a.ias:b.ias,roll:f<.5?a.roll:b.roll,eb:lerp(a.eb,b.eb,f),eg:lerp(a.eg,b.eg,f)};
 }
 // if the ground loads after a paused view was drawn, set the plane on it
-map.on('idle',()=>{if(playing||cine||!planeAt||!pts.length)return;const s=stateAt(t),e=elevAt(planeAt.ll);
+map.on('idle',()=>{if(playing||cine||film||!planeAt||!pts.length)return;const s=stateAt(t),e=elevAt(planeAt.ll);
   if(e!=null&&(s.gnd?Math.abs(e+GEAR-s.h)<60&&Math.abs(e+GEAR-planeAt.alt)>1:planeAt.alt<e+GEAR-1))setT(t)});
 let lastI=-1,sm=null,easeDt=0;
 function setT(tt){
@@ -1183,17 +1219,20 @@ document.addEventListener('keydown',e=>{if(e.code==='Space'&&pts.length&&e.targe
 // ---- readout ------------------------------------------------------------------------------
 const TZ='America/Los_Angeles';
 const hms=tt=>new Date(tt*1000).toLocaleTimeString('en-GB',{timeZone:TZ,hour12:false});   // "12:45:30"
-$('share').onclick=async()=>{
+$('share').onclick=()=>{
   if(!pts.length)return;
-  const q=new URLSearchParams(location.search);q.set('t',hms(t));q.set('view',$('view').value);q.set('speed',$('speed').value);q.delete('v');q.delete('cam');q.delete('map');
+  const q=new URLSearchParams(location.search);q.set('t',hms(t));q.set('view',$('view').value);q.set('speed',$('speed').value);q.delete('v');q.delete('cam');q.delete('map');q.delete('highlights');q.delete('arrive');
   const v=$('view').value;
   if(v==='chase'||v==='side')q.set('cam',[cam.ang,cam.elev,cam.dist].map(Math.round).join(','));
   if(v==='free'){const c=map.getCenter();q.set('map',[c.lng.toFixed(5),c.lat.toFixed(5),map.getZoom().toFixed(2),map.getBearing().toFixed(1),map.getPitch().toFixed(1)].join(','))}
+  shareLink(q);
+};
+async function shareLink(q){
   const url=location.origin+location.pathname+'?'+q.toString().replace(/%3A/g,':').replace(/%2C/g,',');
   const a=$('alert'),show=m=>{a.textContent=m;a.hidden=false;clearTimeout(alertTimer);alertTimer=setTimeout(()=>a.hidden=true,2500)};
   try{if(navigator.share){await navigator.share({title:document.title,url});return}
     await navigator.clipboard.writeText(url);show('LINK COPIED')}catch(e){if(e.name!=='AbortError')prompt('Copy this link:',url)}
-};
+}
 const AIR={B778:'777-8',B779:'777-9',B37M:'737 MAX 7',B38M:'737 MAX 8',B39M:'737 MAX 9',B3XM:'737 MAX 10',B788:'787-8',B789:'787-9',B78X:'787-10',B748:'747-8'};
 function clock(ts){return new Date(ts*1000).toLocaleTimeString('en-US',{timeZone:TZ,hour:'numeric',minute:'2-digit'})}
 function dur(s){s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?h+' h ':'')+m+' min'}
@@ -1302,8 +1341,10 @@ function findEvents(){
       if(!cur)cur={t0:p.t,t1:p.t,pk:p};cur.t1=p.t;if(Math.abs(val(p))>Math.abs(val(cur.pk)))cur.pk=p}
     end()};
   runs(p=>Math.abs(p.eb||0)>=40,p=>p.eb||0,0,'turn',p=>Math.round(Math.abs(p.eb))+'° '+(p.eb<0?'L':'R'));
-  runs(p=>(p.vr||0)<=-6000,p=>p.vr,8,'descent',p=>Math.round(p.vr).toLocaleString('en-US')+' ft/min');
-  runs(p=>(p.vr||0)>=6000,p=>p.vr,8,'climb',p=>'+'+Math.round(p.vr).toLocaleString('en-US')+' ft/min');
+  // now and then a climb rate is wrong for a few seconds: believe it only when the altitude changed at least half as fast
+  const real=p=>{const q=air.filter(x=>Math.abs(x.t-p.t)<=15),a=q[0],b=q.at(-1);return b.t-a.t>3&&(b.alt-a.alt)/(b.t-a.t)*60/p.vr>=.5};
+  runs(p=>(p.vr||0)<=-6000&&real(p),p=>p.vr,8,'descent',p=>Math.round(p.vr).toLocaleString('en-US')+' ft/min');
+  runs(p=>(p.vr||0)>=6000&&real(p),p=>p.vr,8,'climb',p=>'+'+Math.round(p.vr).toLocaleString('en-US')+' ft/min');
   // low passes / go-arounds: a low point away from takeoff and landing, followed by a climb
   air.forEach((p,i)=>{
     if(p.alt>3000||p.t-up<240||(down&&down-p.t<240))return;
@@ -1387,7 +1428,7 @@ ready.then(()=>{$('base').onclick=()=>setBase(!$('base').dataset.sat);
 // ---- arrival scene: when the recording ends with the plane parked, the camera circles it, then moves in
 // on the front left door while stairs roll up and the door opens, and a card sums the flight up.
 // Where the plane stands is recorded; the stairs and the door are an illustration.
-let cine=null,stage=null;
+let cine=null,stage=null,video=null;
 const canArrive=()=>{const p=pts.at(-1);return !!(APP&&p&&p.gnd&&(p.gs||0)<15)};
 function makeStage(){
   const D=model.userData.makeDoor(),st=new THREE.Group(),lam=(c,k=.55)=>new THREE.MeshStandardMaterial({color:c,roughness:k});
@@ -1439,44 +1480,167 @@ function arrive(){
   const last=pts.at(-1),where=placeName(last),cs=pts.find(p=>p.cs)?.cs||info.reg||'';
   $('card').innerHTML=`<div class="hd"><img src="badge.svg" alt=""><div><h2>${where?'Home at '+where:'Safely on the ground'}</h2><p></p></div></div>
     <dl>${flightStats().map(([k,v],i)=>`<div style="--i:${i}"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
-    <div class="bt"><button id="again">↻ Fly again</button><button id="shut">Close</button></div>`;
+    <div class="bt"><button id="again">↻ Fly again</button><button id="shut">Close</button>${filmShots().length?'<button id="cshare">🔗 Share film</button>':''}<a id="mp4" hidden>⬇ Get video</a></div>`;
+  videoLink();
   if(where&&where!=='Boeing Field')$('card').querySelector('h2').textContent='Landed at '+where;
   $('card').querySelector('p').textContent=[cs,new Date(APP.td*1000).toLocaleDateString('en-US',{timeZone:TZ,weekday:'short',month:'short',day:'numeric'}),'touchdown '+clock(APP.td)].filter(Boolean).join(' · ');
   $('again').onclick=()=>{endArrive();setT(pts[Math.max(0,pts.findIndex(p=>!p.gnd)-2)].t);play()};$('shut').onclick=()=>endArrive();
+  if($('cshare'))$('cshare').onclick=()=>shareLink(new URLSearchParams({f:new URLSearchParams(location.search).get('f')||'',highlights:1}));
   $('card').hidden=false;document.body.classList.add('cine');map.resize();
   const start=()=>{setT(t);cine={t0:performance.now()-(matchMedia('(prefers-reduced-motion:reduce)').matches?60000:0),a0:follow()?((cam.ang%360)+360)%360:180,e0:follow()?cam.elev:12,d0:follow()?Math.min(cam.dist,320):270,trk:sm.trk};
-    requestAnimationFrame(cineFrame)};
+    if(!video)requestAnimationFrame(cineFrame)};
   // jumping here from far away: look straight down first until the terrain under the plane has loaded
   const me=cine={},ll=[last.lon,last.lat],ok=()=>{const e=elevAt(ll);return e!=null&&Math.abs(e+GEAR-last.h)<60},t0=performance.now();
   if(ok())return start();
   map.jumpTo({center:ll,zoom:14,pitch:0,bearing:0,elevation:0});
   const iv=setInterval(()=>{if(cine!==me)return clearInterval(iv);if(ok()||performance.now()-t0>12000){clearInterval(iv);start()}},200);
 }
-function cineFrame(now){
-  if(!cine||!planeAt)return;
-  const c=cine,T=Math.max(0,now-c.t0)/1000,m1=ease(T/9.5),m2=ease((T-8)/5),phone=map.getContainer().clientWidth<=700;
+// where the camera is T seconds into the arrival scene, and what it looks at
+function cineCam(T){
+  const c=cine,m1=ease(T/9.5),m2=ease((T-8)/5),phone=map.getContainer().clientWidth<=700;
   // angles are degrees clockwise from the nose; the swing ends in front of the left wing, looking at door 1
-  const ang=c.a0+(318-c.a0+(c.a0>250?360:0))*m1+Math.sin(Math.max(0,T-13)*.12)*7,far=phone?150:115,mid=c.d0+(far-c.d0)*Math.min(1,m1*1.6);
+  const ang=c.a0+(318-c.a0+(c.a0>250?360:0))*m1+Math.sin(Math.max(0,T-13)*.12)*7,far=video?230:phone?150:115,mid=c.d0+(far-c.d0)*Math.min(1,m1*1.6);
   const elev=c.e0+(5-c.e0)*m1,dist=mid+((phone?34:25)-mid)*m2,close=(phone?6:7)*m2+elev*(1-m2);
-  pose(ease((T-9)/4.2),ease((T-13.6)/2.6));
   const {D}=stage,fwd=-D.z*m2,left=-(D.x-2.2)*m2,base=planeAt.alt;
   let ll=offset(planeAt.ll,c.trk,fwd);ll=offset(ll,c.trk-90,left);
   const y=base+(-1+(D.sill+.6+1)*m2-2*m2*(phone?0:.5)),from=offset(ll,c.trk+ang,dist*Math.cos(close*DEG));
   const fa=Math.max(y+dist*Math.sin(close*DEG),(elevAt(from)||0)+2);
-  const h=map.getContainer().clientHeight,k=ease((T-9.5)/4),pad=phone?{left:0,right:0,top:0,bottom:h*.5*k}:{left:330*k,right:0,top:0,bottom:0};
+  return [from,fa,ll,y];
+}
+function cineFrame(now){
+  if(!cine||!planeAt)return;
+  const c=cine,T=Math.max(0,now-c.t0)/1000,phone=map.getContainer().clientWidth<=700,[from,fa,ll,y]=cineCam(T),base=planeAt.alt;
+  if(!c.clear&&city.state===2){c.clear=1;const S=[];                       // look at the body from nose to tail
+    for(let q=0;q<=20;q+=.5){const [f,h]=cineCam(q);for(const d of[-32,-12,12,30])S.push([f,h,offset(planeAt.ll,c.trk,d),base-2])}clearView(S)}
+  pose(ease((T-9)/4.2),ease((T-13.6)/2.6));
+  const h=map.getContainer().clientHeight,k=ease((T-9.5)/4),pad=phone?{left:0,right:0,top:0,bottom:h*(video?.42:.5)*k}:{left:330*k,right:0,top:0,bottom:0};
   try{map.jumpTo({...map.calculateCameraOptionsFromTo(from,fa,ll,y),padding:pad})}catch(e){}
   // the map's own haze has no upper limit and turns solid white in a close-up at a high airport (Amarillo,
   // 3,600 ft), so it is off there: a start beyond any distance, which the normal checks would refuse
   if(base>300&&!c.fog){c.fog=1;try{map.style.setSky({...map.getSky(),'fog-ground-blend':1e9},{validate:false})}catch(e){}}
   if(T>10.5)$('card').classList.add('on');
-  map.triggerRepaint();requestAnimationFrame(cineFrame);
+  map.triggerRepaint();if(!video)requestAnimationFrame(cineFrame);
+}
+// the vertical video of this flight, if one has been made (.github/workflows/make-video.yml)
+let videoUrl;
+async function videoLink(){
+  if(video)return;
+  const f=(new URLSearchParams(location.search).get('f')||'').replace('.json.gz','.mp4');
+  try{videoUrl??=(await (await fetch('https://api.github.com/repos/rostape1/BOE-flight-test-tracker/releases/tags/videos')).json()).assets?.find(a=>a.name===f)?.browser_download_url||''}catch(e){return}
+  const a=$('mp4');if(a&&videoUrl){a.href=videoUrl;a.hidden=false}
 }
 function endArrive(){
-  if(!cine)return;cine=null;sunAt=-1e9;document.body.classList.remove('cine');map.resize();$('card').classList.remove('on');$('card').hidden=true;
+  endFilm();
+  if(!cine)return;cine=null;clearView();sunAt=-1e9;document.body.classList.remove('cine');map.resize();$('card').classList.remove('on');$('card').hidden=true;
   stage.st.visible=stage.D.hole.visible=stage.D.panel.visible=false;
   map.setPadding({left:0,right:0,top:0,bottom:0});if(pts.length){setT(t);drawProfile()}
 }
 $('arr').onclick=()=>arrive();
+
+// ---- highlights: a film of about a minute made from the marked moments: takeoff and landing from beside the runway,
+// up to five moments in between with the camera moving round the plane, then the arrival scene
+let film=null;
+const unbroken=(a,b,gap)=>{let i=idxAt(a);if(pts[i].t>a+1||pts.at(-1).t<b-1)return false;for(;i<pts.length-1&&pts[i].t<b;i++)if(pts[i+1].t-pts[i].t>gap)return false;return true};
+function filmShots(){
+  const at=e=>clock(e.t),out=[],mk=(e,a,b,len,o)=>{a=Math.max(a,pts[0].t);b=Math.min(b,pts.at(-1).t);if(b-a>4&&unbroken(a,b,o.fix?25:75))out.push({t:e.t,a,b,len,...o})};
+  const up=EVENTS.find(e=>e.k==='takeoff'),down=EVENTS.find(e=>e.k==='landing'),name=e=>placeName(stateAt(e.t));
+  if(up)mk(up,up.t-8,up.t+9,10,{fix:[260,130],title:'Takeoff',sub:[name(up),at(up)]});
+  // which moments: the strongest of each kind first, then a second turn or low pass
+  const mid=EVENTS.filter(e=>KIND[e.k]&&e.k!=='takeoff'&&e.k!=='landing'&&!(up&&e.t-up.t<45)&&!(down&&down.t-e.t<45)),got=[],n0={};
+  for(const k of['topg','turn','low','circle','descent','climb','turn','low']){const e=mid.filter(x=>x.k===k&&!got.some(g=>Math.abs(g.t-x.t)<90)).sort((a,b)=>b.v-a.v)[0];if(e&&got.length<5)got.push(e)}
+  for(const e of got){const L=/ L$/.test(e.txt),R=/ R$/.test(e.txt),b=stateAt(e.t).eb||0,sd=(R||(!L&&b>0))?1:-1,txt=e.txt.replace(/ L$/,' left').replace(/ R$/,' right');
+    // round the outside of a turn, where the top of the wing shows
+    if(e.k==='turn'||e.k==='topg')mk(e,e.t-24,e.t+20,8,{cam:[[180+20*sd,8,250],[180+75*sd,20,185]],title:KIND[e.k][0],sub:[txt+' est.',at(e)]});
+    else if(e.k==='circle')mk(e,e.t-190,e.t+5,9,{cam:[[180,30,620],[230,42,520]],title:'Full circle',sub:['to the '+txt,at(e)]});
+    else if(e.k==='low')mk(e,e.t-18,e.t+16,8,{cam:[[-55,7,230],[-125,4,180]],sun:true,title:'Low pass',sub:[txt.replace(/\d+/,x=>(+x).toLocaleString('en-US')),at(e)]});
+    else mk(e,e.t-14,e.t+14,7,{cam:e.k==='climb'?[[205,-5,270],[245,3,200]]:[[150,24,260],[110,12,200]],title:KIND[e.k][0],sub:[txt,at(e)]})}
+  // quiet flights: show the cruise too
+  const top=pts.reduce((m,q)=>!q.gnd&&(q.alt||0)>(m?.alt||0)?q:m,null);
+  if(top&&got.length<4){const same=pts.filter(q=>!q.gnd&&q.alt>top.alt-300),q=Array.from({length:15},(_,i)=>same[Math.floor((i+.5)/15*same.length)]).map((x,i)=>[WX.cloudAt(x.t,x.h)*10+Math.abs(i-7)*.1+(unbroken(Math.max(pts[0].t,x.t-70),x.t+70,75)?0:99),x]).sort((a,b)=>a[0]-b[0])[0][1];   // out of the clouds if possible
+    
+    mk(q,q.t-70,q.t+70,8,{cam:[[230,9,230],[290,4,200]],title:top.alt>25000?'Cruising':'At the top',sub:[n(top.alt)+' ft',clock(q.t)]})}
+  if(down)mk(down,down.t-9,down.t+8,10,{fix:[230,110],title:'Landing',sub:[name(down),at(down)]});
+  return out.length>1?out.sort((a,b)=>a.a-b.a):[];
+}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+// goes to the start of a shot and gives the ground between min and max milliseconds to load
+async function setShot(me,sh,[min,max]){
+    const gone=()=>film!==me;
+    const e=stateAt(sh.t),here=[e.lon,e.lat],floor=await demAt(...here)??0;if(gone())return;
+    const sun=sunPos(sh.t,e.lat,e.lon),lit=Math.cos((sun.az-(e.trk||0)-90)*DEG)>0?1:-1;             // +1 = the right side is in the sun
+    me.u=0;const far=map.getContainer().clientWidth<map.getContainer().clientHeight?1.55:1;           // stand further back on an upright phone
+    if(sh.fix){const spot=offset(offset(here,e.trk||0,sh.fix[0]*far),(e.trk||0)+90*lit,sh.fix[1]*far);me.spot=spot;        // standing beside the runway
+      me.aim=(s,ll,alt)=>{try{map.jumpTo(map.calculateCameraOptionsFromTo(spot,Math.max(floor,elevAt(spot)??0)+5,ll,alt+2*me.u))}catch(x){}}}
+    else me.aim=(s,ll,alt)=>{const [A,B]=sh.cam,u=me.u,f=u*u*(3-2*u),v=A.map((x,k)=>(x+(B[k]-x)*f)*(k===2?far:1)),ang=(sh.sun?-lit:1)*v[0],from=offset(ll,(s.trk||0)+ang,v[2]*Math.cos(v[1]*DEG));
+      try{map.jumpTo(map.calculateCameraOptionsFromTo(from,Math.max(alt+v[2]*Math.sin(v[1]*DEG),(elevAt(from)||0)+20),ll,alt))}catch(x){}};
+    // behind the dark: move there and let the ground load; near high ground, look straight down first (see arrive)
+    setT(sh.a);
+    const poll=async(ok,min,max)=>{const t0=performance.now();for(;;){await wait(100);if(gone())return;const d=performance.now()-t0;if(d>max||(d>min&&ok()))return}};
+    const known=()=>Math.abs((elevAt(planeAt.ll)??1e9)-floor)<150;
+    if(floor>150&&stateAt(sh.a).h-floor<1500&&!known()){map.jumpTo({center:planeAt.ll,zoom:13,pitch:0,bearing:0,elevation:0});await poll(known,0,4000);if(gone())return;setT(sh.a)}
+    await poll(()=>map.areTilesLoaded(),min,max);if(gone())return;
+    clearView(sh.fix&&Array.from({length:12},(_,i)=>{const q=stateAt(sh.a+(sh.b-sh.a)*i/11);return [me.spot,Math.max(floor,elevAt(me.spot)??0)+5,[q.lon,q.lat],q.h]}));
+}
+async function playFilm(){
+  const shots=filmShots();if(!shots.length)return;
+  endArrive();pause();
+  const me=film={cam:{...cam},view:$('view').value,aim(){}},veil=$('veil'),cap=$('cap'),gone=()=>film!==me;
+  $('view').value='chase';handlers();document.body.classList.add('cine');map.resize();veil.classList.add('on');
+  veil.children[0].textContent=pts.find(p=>p.cs)?.cs||info.reg||'Flight';
+  veil.children[1].textContent='Highlights · '+new Date(pts[0].t*1000).toLocaleDateString('en-US',{timeZone:TZ,weekday:'long',month:'long',day:'numeric'});
+  for(const [i,sh] of shots.entries()){
+    if(i){veil.classList.add('on');await wait(300);if(gone())return}
+    cap.classList.remove('on');
+    await setShot(me,sh,i?[450,3000]:[1700,5000]);if(gone())return;
+    cap.children[0].textContent=sh.title;cap.children[1].textContent=sh.sub.filter(Boolean).join(' · ');
+    veil.classList.remove('on');cap.classList.add('on');
+    await new Promise(done=>{let last=performance.now();const step=now=>{
+      if(gone())return done();
+      const dt=Math.min(.12,Math.max(0,(now-last)/1000));last=now;const u=me.u=Math.min(1,me.u+dt/sh.len);
+      const was=t;easeDt=dt;setT(sh.a+(sh.b-sh.a)*u);easeDt=0;alerts(was,t);
+      if((1-u)*sh.len<.35)veil.classList.add('on');
+      u<1?requestAnimationFrame(step):done()};requestAnimationFrame(step)});
+    if(gone())return;
+    if(!i)veil.children[0].textContent=veil.children[1].textContent='';
+  }
+  await wait(250);if(gone())return;
+  const on=canArrive();endFilm(on);
+  if(on){veil.classList.add('on');arrive();setTimeout(()=>veil.classList.remove('on'),500)}
+}
+function endFilm(keep){
+  if(!film)return;const f=film;film=null;clearView();Object.assign(cam,f.cam);$('view').value=f.view;handlers();
+  $('veil').classList.remove('on');$('cap').classList.remove('on');for(const e of $('veil').children)e.textContent='';
+  if(!keep){document.body.classList.remove('cine');map.resize();if(pts.length){setT(t);drawProfile()}}
+}
+$('film').onclick=()=>playFilm();
+
+// ---- vertical video: scripts/make_video.mjs opens the page with ?video=1, steps through these frames and saves each one.
+// 15 to 30 seconds: takeoff, up to three moments, landing, then the door opening with the flight's numbers
+if(new URLSearchParams(location.search).get('video'))window.replayVideo={
+  async init(fps=30){
+    await ready;while(!pts.length||$('film').hidden&&$('arr').hidden)await wait(200);
+    const all=filmShots(),ends=all.filter(x=>x.fix),mid=all.filter(x=>!x.fix),rank=x=>['Top G','Steep turn','Low pass','Full circle','Cruising','At the top'].indexOf(x.title)+1||9;
+    const best=[];for(const x of [...mid].sort((a,b)=>rank(a)-rank(b)))if(best.length<3&&!(best.length>1&&best.some(y=>y.title===x.title)&&mid.some(y=>!best.includes(y)&&y.title!==x.title)))best.push(x);
+    const L=[...ends,...best].sort((a,b)=>a.a-b.a).map(x=>({...x,sec:x.fix?5:4.2}));if(canArrive())L.push({arrive:true,sec:8.5});
+    video={fps,L,cur:-1};document.body.classList.add('cine','vid');map.resize();
+    const day=new Date(pts[0].t*1000).toLocaleDateString('en-US',{timeZone:TZ,month:'long',day:'numeric',year:'numeric'}),type=AIR[info.type]||'777X';
+    $('vtop').children[0].textContent=(pts.find(p=>p.cs)?.cs||info.reg||'')+' test flight';$('vtop').children[1].textContent='Boeing '+type+' · '+day;
+    return L.map(x=>({title:x.title||'Arrival',sub:x.sub?.join(' · ')||'',frames:Math.round(x.sec*fps)}))},
+  // draws frame k of scene i; scenes must be stepped in order from their first frame
+  async frame(i,k){
+    const v=video,sh=v.L[i],N=Math.round(sh.sec*v.fps),T=k/v.fps,fresh=v.cur!==i,cap=$('cap'),edge=Math.min(1,(T+.02)/.25,(N-k)/v.fps/.25);
+    if(fresh){v.cur=i;
+      if(sh.arrive){film=null;Object.assign(cam,{ang:215,elev:8,dist:300});cap.style.opacity=0;arrive();while(!cine?.trk&&cine?.trk!==0)await wait(100)}
+      else{film={cam:{...cam},view:'chase',aim(){}};await setShot(film,sh,[1500,15000]);cap.children[0].textContent=sh.title;cap.children[1].textContent=sh.sub.filter(Boolean).join(' · ')}}
+    if(sh.arrive){const S=T<1.2?6+T*2:T<5?8.4+(T-1.2)*2.05:16.2+(T-5)*.6;cineFrame(cine.t0+S*1000);
+      const o=Math.max(0,Math.min(1,(T-2.2)/.6));$('card').style.opacity=o;$('card').querySelectorAll('dl div').forEach((d,q)=>d.style.opacity=Math.max(0,Math.min(1,(T-2.6-q*.1)/.35)))}
+    else{film.u=k/N;easeDt=fresh?0:1/v.fps;setT(sh.a+(sh.b-sh.a)*film.u);easeDt=0;
+      const c=Math.max(0,Math.min(1,(T-.25)/.35));cap.style.opacity=c;cap.style.transform=`translateY(${(1-c)*10}px)`}
+    $('vtop').style.opacity=i?0:Math.max(0,Math.min(1,(N/v.fps-T)/.5));$('veil').style.opacity=i===0&&T<.3?0:i===v.L.length-1&&k>N/2?0:1-edge;
+    const t0=performance.now();map.triggerRepaint();await new Promise(r=>map.once('render',r));
+    while(!map.areTilesLoaded()&&performance.now()-t0<(fresh?20000:2500)){await wait(40);map.triggerRepaint();await new Promise(r=>map.once('render',r))}
+    if(sh.arrive&&fresh)await wait(1500);
+  }};
 map.getCanvasContainer().addEventListener('pointerdown',()=>endArrive(),true);
 addEventListener('keydown',e=>{if(e.key==='Escape')endArrive()});
 
