@@ -41,7 +41,7 @@ a{color:var(--gnd)}
 a:focus-visible,.strip:focus-visible{outline:2px solid var(--warn);outline-offset:-2px}
 
 .radio{display:grid;gap:2px;padding:14px 18px;border-bottom:1px solid var(--line);font-size:14px}
-.radio a{font-weight:700}#vlist{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:2px}#vlist li{display:flex;flex-wrap:wrap;gap:0 16px;align-items:center}#vlist span{color:var(--ink);font-size:14px;min-width:186px}#vlist a{white-space:nowrap;padding:8px 0}.radio span{color:var(--dim);font-size:12px}
+.radio a{font-weight:700}#vlist ul{list-style:none;margin:2px 0 0;padding:0;display:grid;gap:2px}#vlist h3{margin:12px 0 0;font-size:13px;color:var(--ink)}#vlist summary{cursor:pointer;padding:8px 0;font-size:14px}#vlist li{display:flex;flex-wrap:wrap;gap:0 16px;align-items:center}#vlist span{color:var(--ink);font-size:14px;min-width:186px}#vlist a{white-space:nowrap;padding:8px 0}.radio span{color:var(--dim);font-size:12px}
 h2{font:700 13px var(--mono);color:var(--dim);margin:18px 18px 6px;letter-spacing:.06em}
 #log{list-style:none;margin:0 0 18px;padding:0 18px;font:12px/1.5 var(--mono);color:var(--dim)}
 #log li{padding:3px 0}#log time{color:var(--ink);margin-right:8px}
@@ -95,7 +95,7 @@ a{color:#0039a6}
   <div id="flights"></div>
   <div class="radio"><a href="https://www.liveatc.net/hlisten.php?mount=kbfi&amp;icao=kbfi" target="_blank" rel="noopener">Listen to Boeing Field tower ↗</a><span>Live ATC radio on LiveATC.net (audio only)</span></div>
   <div class="radio"><a href="replay3d.html">Replay past flights in 3D →</a><span>Watch a recorded flight fly again, or <a href="replay.html">use the flat map</a></span></div>
-  <div class="radio" id="vids" hidden><b>✨ Highlights</b><span>A short film of each flight: takeoff, its best moments and the landing. Watch it here, or download the vertical video where there is one.</span><ul id="vlist"></ul></div>
+  <div class="radio" id="vids" hidden><b>✨ Highlights</b><span>A short film of each flight: takeoff, its best moments and the landing. New flights with a steep turn, dive or low pass also get a video to download.</span><div id="vlist"></div></div>
   <h2>Log</h2>
   <ul id="log"></ul>
 </aside>
@@ -137,8 +137,11 @@ const hm=(t,z)=>new Date(t*1000).toLocaleTimeString('en-US',{...TZ,hour:'numeric
 fetch('flights/index.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
   for(const x of (d?.flights||d||[]))if(x.cs&&x.end&&!(LAST[x.cs]?.end>x.end))LAST[x.cs]=x;
   render();
-  const recent=(d?.flights||d||[]).filter(x=>x.cs&&x.start&&film(x)).slice(0,5);
-  const list=()=>{$('vlist').innerHTML=recent.map(x=>`<li><span>${esc(x.cs)} · ${esc(day(x.start).replace(/^\w+, /,""))}, ${esc(hm(x.start))}</span><a href="${film(x)}">Watch</a>${VID[x.file]?`<a href="${esc(VID[x.file])}">Download</a>`:''}</li>`).join('');$('vids').hidden=!recent.length};
+  const all=(d?.flights||d||[]).filter(x=>x.cs&&x.start&&film(x));
+  const row=x=>`<li><span>${esc(x.cs)} · ${esc(day(x.start).replace(/^\w+, /,""))}, ${esc(hm(x.start))}</span><a href="${film(x)}">Watch</a>${VID[x.file]?`<a href="${esc(VID[x.file])}">Download</a>`:''}</li>`,rows=a=>`<ul>${a.map(row).join('')}</ul>`;
+  // every flight with a finished video (the older ones folded away), then the latest flights without one
+  const list=()=>{const v=all.filter(x=>VID[x.file]),r=all.filter(x=>!VID[x.file]).slice(0,v.length?3:5);
+    $('vlist').innerHTML=(v.length?`<h3>Videos to download</h3>${rows(v.slice(0,5))}${v.length>5?`<details><summary>Older videos (${v.length-5})</summary>${rows(v.slice(5))}</details>`:''}<h3>Latest flights without a video</h3>`:'')+rows(r);$('vids').hidden=!all.length};
   list();flightVideos().then(v=>{VID=v;list();render()})}).catch(()=>{});
 const col=f=>f.state==='ground'?'var(--gnd)':'var(--air)';
 
