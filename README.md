@@ -68,11 +68,17 @@ NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data 
   differ from the broadcast height in the readout. There are no engine readings, because they are not in the data.
 - **Spotter:** stands beside the runway (or under a low pass) and follows the plane with a zoom lens, at 1x and with sound, going from one
   takeoff, low pass or landing to the next.
+- **Window seat:** a seat on the left behind the wing; drag to look around. The cabin wall is a simple frame.
+- **Boeing Field up close** (`airfield.js`): sharp runway paint and fine grain over the aerial photo, runway, approach and taxiway lights,
+  PAPI, windsocks and parked planes. The paint and the parking spots were measured on the photo; the photo still shows the old runway
+  numbers (13R/31L), so 14R/32L are painted over them. Which planes are parked on a given day is not known, the exact lamp and windsock
+  spots are typical ones, and the control tower is not marked because its position could not be confirmed.
 - **Moving parts:** flaps, slats, spoilers, gear, lights, tyre smoke and vapour are not in the data. They are worked out from the plane's speed,
   height, turn and time (`movePlane`, `effects`), so they show what is typical, not what the crew did.
 
 ## Highlights film and vertical video
-**✨ Highlights** in the 3D replay plays a film of about 30 to 70 seconds: takeoff, up to five of the flight's marked moments, landing,
+**✨ Highlights** in the 3D replay plays a film of about 30 to 70 seconds: takeoff, up to five of the flight's marked moments (the best turn also from
+the cockpit), the approach from the cockpit, landing,
 then the arrival scene. `&highlights=1` in a link starts it. Buildings standing between the camera and the plane are left out of
 the film shots. Bank angles and G are estimates from the track, marked "est.", and can be too high where positions are rough.
 

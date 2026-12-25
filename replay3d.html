@@ -67,7 +67,11 @@ body.cine{grid-template-rows:1fr;background:#05080f}
 #snd,#quit{display:none;position:absolute;z-index:8;right:max(12px,env(safe-area-inset-right));top:calc(max(5%,env(safe-area-inset-top)) + 12px);background:rgba(8,16,40,.62);color:#fff;border-color:rgba(255,255,255,.4);min-height:40px}
 #quit{right:auto;left:max(12px,env(safe-area-inset-left))}
 body.cine:not(.vid) #snd,body.cine:not(.vid) #quit{display:block}body.spot:not(.cine) #snd{display:block;top:62px}
-#deck{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none}#deck[hidden]{display:none}body.cockpit #base,body.cockpit .maplibregl-ctrl-top-left,body.spot .maplibregl-ctrl-top-left,body.cockpit .maplibregl-ctrl-bottom-right{display:none}
+#deck{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none}#deck[hidden]{display:none}
+/* the cabin wall round the window */
+#pane{display:none;position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden}body.seat #pane{display:block}
+#pane i{position:absolute;left:50%;top:50%;width:min(86%,78vh);height:min(88%,120vw);transform:translate(-50%,-50%);border-radius:38%/30%;box-shadow:0 0 0 200vmax #cfd3d6,inset 0 0 0 9px #b9bec2,inset 0 0 0 11px #8d9399,inset 0 0 34px 12px rgba(20,28,40,.55)}
+body.cockpit #base,body.cockpit .maplibregl-ctrl-top-left,body.seat .maplibregl-ctrl-top-left,body.spot .maplibregl-ctrl-top-left,body.cockpit .maplibregl-ctrl-bottom-right{display:none}
 /* highlights film: the dark between two shots (with a title at the start) and the caption */
 #veil{position:absolute;inset:0;z-index:4;background:#05080f;color:#fff;opacity:0;pointer-events:none;transition:opacity .35s;display:grid;place-content:center;text-align:center;gap:6px}
 #veil.on{opacity:1}#veil b{font-size:clamp(24px,6vw,40px);line-height:1.15}#veil span{font-size:15px;color:#c6d6f5}
@@ -79,7 +83,7 @@ body.cine:not(.vid) #snd,body.cine:not(.vid) #quit{display:block}body.spot:not(.
 body.vid #vtop{display:grid;gap:3px;position:absolute;z-index:3;left:0;right:0;top:15%;text-align:center;color:#fff;text-shadow:0 1px 12px rgba(0,10,40,.8),0 0 2px rgba(0,10,40,.6)}
 body.vid #vtop b{font-size:32px;line-height:1.1}body.vid #vtop span{font-size:17px}
 body.vid #vcred{display:block;position:absolute;z-index:7;left:16px;right:16px;bottom:15.5%;font-size:9px;line-height:1.45;color:#fff;opacity:.8;text-shadow:0 0 4px #000,0 0 2px #000}
-body.vid .bar{display:none}body.vid #cap{bottom:21%}body.vid #cap b{font-size:32px}body.vid #cap span{font-size:18px}
+body.vid.cockpit #cap,body.cine.cockpit #cap{bottom:calc(var(--panel,40%) + 26px)}body.cine.cockpit #cap{padding:8px 26px 8px 12px;background:linear-gradient(90deg,rgba(8,18,44,.6),rgba(8,18,44,.35) 60%,transparent)}body.vid.cockpit #vcred{display:none}body.vid .bar{display:none}body.vid #cap{bottom:21%}body.vid #cap b{font-size:32px}body.vid #cap span{font-size:18px}
 body.vid #veil,body.vid #cap,body.vid #card,body.vid #card dl div{transition:none;transform:none}
 body.vid #card{bottom:20.5%;max-height:none;right:16px;left:16px}body.vid #card .bt{display:none}
 @media(prefers-reduced-motion:reduce){#veil,#cap{transition:none}}
@@ -119,13 +123,13 @@ a.vid{display:inline-block;font:700 13px var(--mono);border:1px solid var(--blue
     <label class="file">Open file…<input type="file" id="file" accept=".json,.gz,application/json,application/gzip"></label>
   </div>
 </header>
-<div id="map"><canvas id="deck" aria-label="Cockpit instruments, from the recorded flight" hidden></canvas><div id="alert" hidden></div><div id="look" aria-hidden="true"><i id="glow"></i></div><button id="quit" type="button" aria-label="Close the film">✕ Close</button><button id="snd" type="button" aria-pressed="false">🔇 Tap for sound</button><div id="veil" aria-hidden="true"><b></b><span></span></div><div id="vtop" aria-hidden="true"><b></b><span></span></div><div id="vcred" aria-hidden="true">Unofficial · real flight data, recreated in 3D<br>adsb.lol · USGS · EOX Sentinel-2 cloudless · © OpenStreetMap · NOAA · NASA</div><div id="cap" aria-live="polite"><b></b><span></span></div><div class="bar" aria-hidden="true"></div><div class="bar b" aria-hidden="true"></div><section id="card" aria-label="Flight summary" hidden></section><button id="base" title="Switch the ground between satellite photos and the street map">🗺 Map</button><button id="hide" aria-pressed="false" title="Full screen: only the map, Play and the time slider">⤢ Full screen</button></div>
+<div id="map"><canvas id="deck" aria-label="Cockpit instruments, from the recorded flight" hidden></canvas><div id="pane" aria-hidden="true"><i></i></div><div id="alert" hidden></div><div id="look" aria-hidden="true"><i id="glow"></i></div><button id="quit" type="button" aria-label="Close the film">✕ Close</button><button id="snd" type="button" aria-pressed="false">🔇 Tap for sound</button><div id="veil" aria-hidden="true"><b></b><span></span></div><div id="vtop" aria-hidden="true"><b></b><span></span></div><div id="vcred" aria-hidden="true">Unofficial · real flight data, recreated in 3D<br>adsb.lol · USGS · EOX Sentinel-2 cloudless · © OpenStreetMap · NOAA · NASA</div><div id="cap" aria-live="polite"><b></b><span></span></div><div class="bar" aria-hidden="true"></div><div class="bar b" aria-hidden="true"></div><section id="card" aria-label="Flight summary" hidden></section><button id="base" title="Switch the ground between satellite photos and the street map">🗺 Map</button><button id="hide" aria-pressed="false" title="Full screen: only the map, Play and the time slider">⤢ Full screen</button></div>
 <section class="panel">
   <div class="ctl">
     <button id="play" disabled>▶ Play</button>
     <input type="range" id="seek" min="0" max="1" step="1" value="0" disabled aria-label="Time">
     <label>Speed <select id="speed" title="Replay speed: 1× is real time"><option>1</option><option>10</option><option>30</option><option selected>60</option><option>120</option><option>300</option></select>×</label>
-    <label>View <select id="view"><option value="chase" selected>Chase</option><option value="side">Side</option><option value="cockpit">Cockpit</option><option value="spot">Spotter</option><option value="top">Above</option><option value="free">Free</option></select></label>
+    <label>View <select id="view"><option value="chase" selected>Chase</option><option value="side">Side</option><option value="cockpit">Cockpit</option><option value="seat">Window seat</option><option value="spot">Spotter</option><option value="top">Above</option><option value="free">Free</option></select></label>
     <button id="voice" aria-pressed="false" title="Spoken alerts (approximate): bank angle past 40°, and height callouts on the final approach. Synthesized voice, typical airliner settings; the 777X's own settings are not public.">🔇 Alerts</button>
     <button id="film" hidden title="A short film of this flight: takeoff, its best moments and the landing. Tap the picture to stop.">✨ Highlights</button>
     <a id="vid" class="vid" hidden title="Download the vertical highlights video of this flight (MP4, about half a minute, no sound)">⬇ Video</a>
@@ -144,6 +148,7 @@ a.vid{display:inline-block;font:700 13px var(--mono);border:1px solid var(--blue
 <script src="videos.js"></script>
 <script src="sound.js"></script>
 <script src="cockpit.js"></script>
+<script src="airfield.js"></script>
 <script type="module">
 import * as THREE from 'https://cdnjs.cloudflare.com/ajax/libs/three.js/0.187.0/three.module.min.js';
 const $=id=>document.getElementById(id);
@@ -159,6 +164,9 @@ maplibregl.addProtocol('usgs',async(q,ac)=>{
   for(let i=0;i<d.length;i+=4)if(white(i))d[i+3]=0;
   g.putImageData(im,0,0);return {data:await createImageBitmap(c)};
 });
+// Boeing Field: the aerial photo, with sharp paint and grain added close up (airfield.js)
+const HERE=location.href.replace(/[^/]*([?#].*)?$/,'');
+maplibregl.addProtocol('field',async(q,ac)=>({data:await airfield.tile(HERE+'bfi/',...q.url.slice(8).split('/').map(Number),ac.signal)}));
 const BFI=[-122.32178, 47.50978, -122.27783, 47.55429];
 const map=new maplibregl.Map({container:'map',center:[-122.30,47.53],zoom:8,pitch:55,maxPitch:85,
   canvasContextAttributes:{antialias:true},centerClampedToGround:false,   // the cameras below aim at the plane, not at the ground
@@ -173,7 +181,7 @@ const map=new maplibregl.Map({container:'map',center:[-122.30,47.53],zoom:8,pitc
       usgs:{type:'raster',tiles:['usgs://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}'],tileSize:256,minzoom:9,maxzoom:16,
         bounds:[-124.9,24.4,-66.9,49.0],attribution:'imagery <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">USGS National Map</a>'},
       // Boeing Field in twice the detail (USGS NAIP aerial photos, public domain, cut into tiles in bfi/)
-      bfi:{type:'raster',tiles:[location.href.replace(/[^/]*([?#].*)?$/,'')+'bfi/{z}/{x}/{y}.webp'],tileSize:512,minzoom:15,maxzoom:17,bounds:BFI},
+      bfi:{type:'raster',tiles:['field://{z}/{x}/{y}'],tileSize:512,minzoom:15,maxzoom:19,bounds:BFI},
       // building shapes and heights from OpenStreetMap (a height that nobody has mapped is a guess of about 5 m)
       ofm:{type:'vector',url:'https://tiles.openfreemap.org/planet',attribution:'<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a>'},
       dem:{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:13,
@@ -181,6 +189,8 @@ const map=new maplibregl.Map({container:'map',center:[-122.30,47.53],zoom:8,pitc
       shade:{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:13}},
     layers:[{id:'bare',type:'background',paint:{'background-color':'#6b6f60'}},{id:'osm',type:'raster',source:'osm',paint:{'raster-saturation':-0.25},layout:{visibility:'none'}},
       {id:'s2',type:'raster',source:'s2',paint:{'raster-brightness-min':.12,'raster-saturation':-.1}},{id:'usgs',type:'raster',source:'usgs',minzoom:9},{id:'bfi',type:'raster',source:'bfi',minzoom:14},
+      // satellite pictures of the sea were taken on different days and do not match: one even colour over them
+      {id:'sea',type:'fill',source:'ofm','source-layer':'water',filter:['==',['get','class'],'ocean'],paint:{'fill-color':'#24445a','fill-opacity':.82,'fill-antialias':false}},
       {id:'shade',type:'hillshade',source:'shade',paint:{'hillshade-exaggeration':0.15}},
       {id:'buildings',type:'fill-extrusion',source:'ofm','source-layer':'building',minzoom:13.5,filter:['all',['!=',['get','hide_3d'],true],['<',['coalesce',['get','render_height'],5],120]],
         paint:{'fill-extrusion-color':['coalesce',['get','colour'],'#d3d2cd'],'fill-extrusion-height':['coalesce',['get','render_height'],5],
@@ -446,13 +456,14 @@ function applySun(s){
   const A=SKY[i],B=SKY[i+1],f=Math.max(0,Math.min(1,(el-A[0])/(B[0]-A[0]))),m=(k)=>A[k]+(B[k]-A[k])*f;
   const sky=WX.sky({'sky-color':mixC(A[1],B[1],f),'horizon-color':mixC(A[2],B[2],f),'fog-color':mixC(A[3],B[3],f),
     'sky-horizon-blend':.7,'horizon-fog-blend':.75,'fog-ground-blend':.35});
-  if(inView==='cockpit')try{map.style.setSky({...sky,'fog-ground-blend':1e9},{validate:false})}catch(e){}else map.setSky(sky);     // the map's haze turns solid white this close (see cineFrame)
+  map.setSky(sky);
   city.haze.uHaze.value.set(sky['fog-color']);for(const q of city.mats)q.emissiveIntensity=Math.max(0,Math.min(1,(3-el)/7));
   for(const l of['osm','s2','usgs','bfi'])map.setPaintProperty(l,'raster-brightness-max',m(4)*WX.map);
   map.setPaintProperty('shade','hillshade-illumination-direction',Math.round(az)%360);
   const col=new THREE.Color(A[5]).lerp(new THREE.Color(B[5]),f),e=Math.max(el,3)*DEG,a=az*DEG;
   map.setLight({anchor:'map',position:[1.5,az,90-Math.max(el,3)],color:'#'+col.getHexString(),intensity:.45*m(4)});
   const bare='#'+new THREE.Color(0x6b6f60).multiplyScalar(Math.max(.03,m(4)**2.2)).getHexString();map.setPaintProperty('bare','background-color',bare);$('map').style.background=bare;   // ground not loaded yet
+  if(map.getLayer('sea'))map.setPaintProperty('sea','fill-color','#'+new THREE.Color(0x24445a).multiplyScalar(Math.max(.03,m(4)**2.2)).getHexString());
   if(map.getLayer('buildings'))map.setPaintProperty('buildings','fill-extrusion-color','#'+new THREE.Color(0xd3d2cd).multiplyScalar(Math.max(.03,m(4)**2.4)).getHexString());
   sunEl=el;sunDir.set(Math.sin(a)*Math.cos(e),Math.sin(e),-Math.cos(a)*Math.cos(e));
   Object.assign(envSky,{top:mixC(A[1],B[1],f),hor:mixC(A[2],B[2],f),fog:mixC(A[3],B[3],f),sun:col.clone(),dir:m(6),amb:m(7)});
@@ -614,7 +625,7 @@ async function loadCity(){
     d.near.forEach((r,i)=>build(r,false,i));await new Promise(r=>setTimeout(r));d.far.forEach((r,i)=>build(r,true,i));
     for(const b of bags.values()){const q=new THREE.BufferGeometry();q.setAttribute('position',b.at=new THREE.Float32BufferAttribute(b.p,3));q.setAttribute('normal',new THREE.Float32BufferAttribute(b.n,3));
       q.setAttribute('uv',new THREE.Float32BufferAttribute(b.uv,2));q.setAttribute('color',new THREE.Float32BufferAttribute(b.c,3));city.scene.add(new THREE.Mesh(q,M[b.k]))}
-    city.o=d.o;city.state=2;sunAt=-1e9;if(pts.length)setT(t);
+    city.o=d.o;city.state=2;airfield.build(THREE,d.o,demAt,hazy(new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}))).then(f=>{city.field=f;city.scene.add(f.scene);map.triggerRepaint()}).catch(e=>{city.bare=1;console.warn('airfield',e)});sunAt=-1e9;if(pts.length)setT(t);
   }catch(e){city.state=3}
 }
 // takes away the buildings that stand between the camera and the plane in a film scene; no sights = put all back.
@@ -625,6 +636,7 @@ function clearView(sights){
   const had=city.cut.length;city.cut=[];
   const mx=111320*Math.cos(city.o[1]*DEG),xz=l=>[(l[0]-city.o[0])*mx,-(l[1]-city.o[1])*111320],Q=[];
   for(const [f,fa,g,ga] of sights||[]){const a=xz(f),c=xz(g);for(let i=0;i<=40;i++){const u=i/40;Q.push([a[0]+(c[0]-a[0])*u,a[1]+(c[1]-a[1])*u,fa+(ga-fa)*u])}}
+  city.field?.clear(Q);
   if(Q.length)for(const o of city.list){
     const P=o.P;if(Math.abs(P[0][0]-Q[0][0])>900||Math.abs(P[0][1]-Q[0][1])>900)continue;
     const inside=Q.some(q=>{if(q[2]>o.hi+3)return false;let r=false;for(let i=0,j=P.length-1;i<P.length;j=i++)if((P[i][1]>q[1])!==(P[j][1]>q[1])&&q[0]<(P[j][0]-P[i][0])*(q[1]-P[i][1])/(P[j][1]-P[i][1])+P[i][0])r=!r;return r});
@@ -665,7 +677,10 @@ map.on('load',()=>map.addLayer({id:'three',type:'custom',renderingMode:'3d',
     renderer.resetState();
     const cv=map.getCanvas();renderer.setViewport(0,0,cv.width,cv.height);   // the canvas may have been resized
     if(city.show){city.haze.uK.value=40075016.686*Math.cos(47.53*DEG)/(512*2**map.getZoom());
-      camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(city.o,0)));renderer.render(city.scene,camera)}
+      camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(city.o,0)));
+      const F=city.field;if(F){const P=camera.projectionMatrix,e=realCamera(P).matrixWorld.elements,h=map.getContainer().clientHeight,w=airAt(t);
+        F.set({eye:new THREE.Vector3(e[12],e[13],e[14]),f:cv.height/2/Math.tan(map.getVerticalFieldOfView()*DEG/2),px:cv.height/h,sun:sunEl,cloud:1-WX.sun,time:t,wind:w&&[w[1],w[2]],far:city.haze.uD.value})}
+      renderer.render(city.scene,camera)}
     if(trackOrigin){camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(trackOrigin,0)));renderer.render(trackScene,camera)}
     if(planeAt){camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(planeAt.ll,planeAt.alt)));WX.back();placeShadow(planeAt.ll,planeAt.alt);placeGlow(camera.projectionMatrix);envSky.cloud=1-WX.sun;updateEnv();
       const P=camera.projectionMatrix;renderer.render(planeScene,realCamera(P));camera.projectionMatrix=P;WX.front()}
@@ -724,12 +739,13 @@ function offset(ll,brg,dist){const R=6371008.8,d=dist/R,b=brg*DEG,la=ll[1]*DEG,l
   const la2=Math.asin(Math.sin(la)*Math.cos(d)+Math.cos(la)*Math.sin(d)*Math.cos(b));
   return [(lo+Math.atan2(Math.sin(b)*Math.sin(d)*Math.cos(la),Math.cos(d)-Math.sin(la)*Math.sin(la2)))/DEG,la2/DEG]}
 function aim(s,ll,alt){
-  setInside(film||cine?'':$('view').value);
+  setInside(film?film.in||'':cine?'':$('view').value);
   if(film){film.aim(s,ll,alt);return}
   if(cine)return;                                               // the arrival scene moves the camera itself
   const v=$('view').value,trk=s.trk||0;let from,fa;
   if(v==='free')return;
   if(v==='cockpit'){aimCockpit(s,ll,alt);return}
+  if(v==='seat'){aimSeat(s,ll,alt);return}
   if(v==='spot'&&aimSpot(s,ll,alt))return;
   if(v==='top'){map.jumpTo({center:ll,zoom:11.5,pitch:0,bearing:0});return}
   // follow camera: orbits the plane at cam.ang degrees from its nose, cam.elev degrees up, cam.dist metres away
@@ -739,15 +755,30 @@ function aim(s,ll,alt){
   try{map.jumpTo(map.calculateCameraOptionsFromTo(from,fa,ll,alt))}catch(e){}
 }
 const cam={ang:180,elev:12,dist:270};
+const inside=()=>inView==='cockpit'||inView==='seat';
 const follow=()=>['chase','side'].includes($('view').value);
+// the map measures its haze in a unit that changes with the camera, so it can turn solid white: work out the setting that
+// starts it at a real distance (nearer in thick air) and thickens it towards the horizon
+let hazeK=null;
+function hazeFrom(T){
+  const k=map.style?.sky;if(!k)return;
+  if(!k.ours){k.ours=1;const re=k.recalculate.bind(k);k.recalculate=p=>{re(p);const v=k.properties?._values;if(hazeK&&v){v['fog-ground-blend']=hazeK[0];v['horizon-fog-blend']=hazeK[1]}}}
+  const m=T.pixelsPerMeter,D=T.cameraToCenterDistance/m,near=Math.max(D/2,D+T.elevation/Math.cos(Math.min(T.pitch,89.25)*DEG)),far=T.farZ/m,q=far/(far-near),at=d=>q*(1-near/d),d0=Math.max(1500,Math.min(far*.3,.9/Math.max(1e-6,WX.haze())));
+  hazeK=[at(d0),at(Math.min(far*.6,d0*3))];
+}
+// the map stops drawing the ground well short of the horizon when the camera looks almost level: draw it as far as the eye
+// would see from that height (the free view keeps the map's own limit)
+{const jump=map.jumpTo.bind(map);map.jumpTo=o=>{jump(o);const T=map.transform;if(!T.overrideNearFarZ)return map;
+  if(!film&&!cine&&['free','top'].includes($('view').value)||T.pitch<60){T.clearNearFarZOverride?.();hazeK=null}
+  else{const h=Math.max(30,T.getCameraAltitude?.()??1000),m=Math.max(4e4,Math.min(2.5e5,3570*Math.sqrt(h)*.95));T.clearNearFarZOverride?.();T.overrideNearFarZ(T.nearZ,Math.max(T.farZ,m*T.pixelsPerMeter));hazeFrom(T)}return map}}
 // ---- cockpit and spotter. Both need a camera that can look up, tilt and zoom like a lens; plain views get the map's own back
 let inView='',look=[0,0],deck=null,spot=null;
 function setInside(v){
-  v=v==='cockpit'||v==='spot'?v:'';if(v===inView)return;const was=inView;inView=v;
-  map.setMaxPitch(v?120:85);sunAt=-1e9;model.visible=true;trackScene.visible=!v;$('deck').hidden=v!=='cockpit';document.body.classList.toggle('spot',v==='spot');document.body.classList.toggle('cockpit',v==='cockpit');
+  v=['cockpit','spot','seat'].includes(v)?v:'';if(v===inView)return;const was=inView;inView=v;
+  map.setMaxPitch(v||film?120:85);sunAt=-1e9;model.visible=true;trackScene.visible=!v;$('deck').hidden=v!=='cockpit';document.body.classList.toggle('spot',v==='spot');document.body.classList.toggle('cockpit',v==='cockpit');document.body.classList.toggle('seat',v==='seat');
   if(!v){map.setVerticalFieldOfView(36.87);map.jumpTo({roll:0,padding:{left:0,right:0,top:0,bottom:0}})}
   if(was==='spot'){clearView();spot=null;if(!film&&!cine)sndStop()}
-  if(v==='cockpit'){model.visible=false;look=[0,0];deck??=cockpit($('deck'))}
+  look=[0,0];if(v==='cockpit'){model.visible=false;deck??=cockpit($('deck'))}
 }
 const PLACES=[['KBFI',47.53,-122.302],['KPAE',47.907,-122.282],['KMWH',47.208,-119.32],['KRNT',47.493,-122.216],['KSEA',47.449,-122.309],['KNYL',32.65,-114.61],['KAMA',35.219,-101.706]];
 // near high ground the map must first see the terrain from above, or it draws it at sea level (as in setShot)
@@ -760,11 +791,22 @@ function settling(p,h){
   }).finally(()=>{settle.busy=false;if(inView===view&&pts.length&&!film&&!cine)setT(t)});return true;
 }
 function aimCockpit(s,ll,alt){
-  drawDeck(s,alt);if(settling(ll,alt))return;
+  drawDeck(s,alt);if(!film&&settling(ll,alt))return;
   const c=map.getContainer(),w=c.clientWidth,h=c.clientHeight,ph=h*panelShare(w,h),yaw=(sm.trk+look[0])*DEG,pit=sm.pitch+(look[1]-1)*DEG;
   const eye=new THREE.Vector3(-.5,-.95,-35).applyEuler(model.rotation),cl=Math.cos(ll[1]*DEG),at=(x,z)=>[ll[0]+x/(111320*cl),ll[1]-z/111320],D=400,H=Math.cos(pit)*D;
-  map.setVerticalFieldOfView(w<h?64:52);
+  map.setVerticalFieldOfView(w<h?64:52);if(film)c.style.setProperty('--panel',ph+'px');
   try{map.jumpTo({...map.calculateCameraOptionsFromTo(at(eye.x,eye.z),alt+eye.y,at(eye.x+Math.sin(yaw)*H,eye.z-Math.cos(yaw)*H),alt+eye.y+Math.sin(pit)*D),roll:-sm.bank/DEG*Math.cos(look[0]*DEG),padding:{left:0,right:0,top:0,bottom:ph*.85}})}catch(e){}
+}
+// a seat behind the wing on the left, looking forward over the flaps; tilts with the plane
+function aimSeat(s,ll,alt){
+  if(!film&&settling(ll,alt))return;
+  const c=map.getContainer(),tall=c.clientWidth<c.clientHeight,E=model.rotation,V=(x,y,z)=>new THREE.Vector3(x,y,z).applyEuler(E),eye=V(-3.55,1.05,11.5);
+  const a=(-68+look[0])*DEG,b=(-7+look[1])*DEG,dir=V(Math.sin(a)*Math.cos(b),Math.sin(b),-Math.cos(a)*Math.cos(b)),up=V(0,1,0);
+  // how far the picture leans: the plane's own "up" against the true vertical, as seen along the line of sight
+  const fl=new THREE.Vector3(dir.z,0,-dir.x).normalize().negate(),tu=fl.clone().cross(dir).normalize(),roll=Math.atan2(up.dot(fl),up.dot(tu))/DEG;
+  const cl=Math.cos(ll[1]*DEG),at=(x,z)=>[ll[0]+x/(111320*cl),ll[1]-z/111320],D=60;
+  map.setVerticalFieldOfView(tall?70:52);
+  try{map.jumpTo({...map.calculateCameraOptionsFromTo(at(eye.x,eye.z),alt+eye.y,at(eye.x+dir.x*D,eye.z+dir.z*D),alt+eye.y+dir.y*D),roll,padding:{left:0,right:0,top:0,bottom:0}})}catch(e){}
 }
 function drawDeck(s,alt){
   const w=airAt(t),range=(s.alt||0)<12000?20:80,R1=60*range*1.3/60,cl=Math.cos(s.lat*DEG),h=sm.trk*DEG,rel=p=>{const x=(p.lon-s.lon)*60*cl,y=(p.lat-s.lat)*60;return[x*Math.cos(h)-y*Math.sin(h),x*Math.sin(h)+y*Math.cos(h)]};
@@ -793,19 +835,19 @@ function toSpot(){                                                              
   const L=spotTimes();if(!L.length){const a=$('alert');a.textContent='NO TAKEOFF, LOW PASS OR LANDING RECORDED';a.hidden=false;clearTimeout(alertTimer);alertTimer=setTimeout(()=>a.hidden=true,3500);$('view').value='chase';$('view').onchange();return}
   $('speed').value='1';if(!L.some(e=>t>e.t-30&&t<e.t+25))setT((L.find(e=>e.t>t)||L[0]).t-15);
 }
-function handlers(){const on=!follow()&&!['cockpit','spot'].includes($('view').value);['dragPan','dragRotate','scrollZoom','touchZoomRotate','doubleClickZoom','keyboard'].forEach(h=>map[h][on?'enable':'disable']())}
+function handlers(){const on=!follow()&&!['cockpit','spot','seat'].includes($('view').value);['dragPan','dragRotate','scrollZoom','touchZoomRotate','doubleClickZoom','keyboard'].forEach(h=>map[h][on?'enable':'disable']())}
 $('view').onchange=()=>{endArrive();const v=$('view').value;
   if(v==='chase')Object.assign(cam,{ang:180,elev:12,dist:270});
   if(v==='side')Object.assign(cam,{ang:-90,elev:4,dist:420});
-  handlers();if(pts.length){setT(t);if(v==='spot')toSpot();if(v==='cockpit'&&Number($('speed').value)>10)$('speed').value='10'}};
+  handlers();if(pts.length){setT(t);if(v==='spot')toSpot();if((v==='cockpit'||v==='seat')&&Number($('speed').value)>10)$('speed').value='10'}};
 handlers();
 // in the follow views, drag to swing around the plane, up/down to look from higher or lower, pinch or scroll to zoom
 {const el=map.getCanvasContainer(),ptrs=new Map();let pinch=0;
   const redraw=()=>{if(pts.length)setT(t)};
-  el.addEventListener('pointerdown',e=>{if(!follow()&&inView!=='cockpit')return;ptrs.set(e.pointerId,[e.clientX,e.clientY]);el.setPointerCapture(e.pointerId);pinch=0});
-  el.addEventListener('pointermove',e=>{if(!(follow()||inView==='cockpit')||!ptrs.has(e.pointerId))return;
+  el.addEventListener('pointerdown',e=>{if(!follow()&&!inside())return;ptrs.set(e.pointerId,[e.clientX,e.clientY]);el.setPointerCapture(e.pointerId);pinch=0});
+  el.addEventListener('pointermove',e=>{if(!(follow()||inside())||!ptrs.has(e.pointerId))return;
     const [x,y]=ptrs.get(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);
-    if(inView==='cockpit'){look=[Math.max(-75,Math.min(75,look[0]-(e.clientX-x)*.16)),Math.max(-14,Math.min(25,look[1]+(e.clientY-y)*.12))];redraw();return}
+    if(inside()){look=[Math.max(-75,Math.min(75,look[0]-(e.clientX-x)*.16)),Math.max(-14,Math.min(25,look[1]+(e.clientY-y)*.12))];redraw();return}
     if(ptrs.size===1){cam.ang=(cam.ang-(e.clientX-x)*.4)%360;cam.elev=Math.max(-8,Math.min(75,cam.elev+(e.clientY-y)*.25))}
     else if(ptrs.size===2){const [a,b]=[...ptrs.values()],dd=Math.hypot(a[0]-b[0],a[1]-b[1]);
       if(pinch)cam.dist=Math.max(90,Math.min(6000,cam.dist*pinch/dd));pinch=dd}
@@ -1087,6 +1129,10 @@ void main(){
       px=x;pt=t;t=max(t*r,t+6.);
     }
   }
+  // looking up at a low, wide layer: it goes on past the distance drawn above, down to the horizon
+  if(ry>0.)for(int s=0;s<4;s++){if(s>=uN)break;float lo=uSlab[s].x,d=(lo-y0)/ry;if(d<=0.)continue;
+    float C=0.;for(int i=1;i<4;i++)C=max(C,prof(mix(lo,uSlab[s].y,float(i)/4.)).r);
+    float A=smoothstep(${FAR}.*.45,${FAR}.*.9,d)*smoothstep(.35,.8,C)*tB*tF;cB+=mix(cAmb*1.06+cLit*.12,cHaze,1.-exp(-d/95000.))*A;mB+=${FAR}.*A;tB*=1.-A/max(tB*tF,1e-4);}
   float aF=1.-tF,aB=1.-tB,dF=aF>.004?mF/aF:uDp*.5,dZ=min(dG,40000.)*.25,dB=aB>.004?mB/aB:dZ;
   float all=1.-exp(-hzT(y0,ry,dG)),h1=1.-exp(-hzT(y0,ry,min(dG,uDp))),hc=1.-exp(-hzT(y0,ry,min(dG,dB)));
   float h2=1.-(1.-all)/max(1.-h1,1e-3);hc=1.-(1.-hc)/max(1.-h1,1e-3);hc=clamp(hc,0.,1.);
@@ -1278,7 +1324,7 @@ void main(){ivec2 c=ivec2(gl_FragCoord.xy),m=textureSize(tF,0)-1;oF=oB=oD=vec4(0
   $('flight').addEventListener('change',()=>{$('file').value=''});   // a track file opened before has no satellite pictures of its own
   $('wx').onclick=()=>set(!W.on);
   try{if(localStorage.getItem('replay3d-weather')==='0')set(false)}catch(e){}
-  return Object.assign(W,{load,cloudAt,sky,bases,back,front,text});
+  return Object.assign(W,{load,cloudAt,haze:()=>S.haze||0,sky,bases,back,front,text});
 })();
 // ---- end of weather -----------------------------------------------------------------------
 
@@ -1328,7 +1374,7 @@ function setT(tt){
   aim(s,ll,alt);
   // far out, draw the plane bigger than life so it stays visible (about 60 px long)
   const mpp=40075016.686*Math.cos(s.lat*DEG)/(512*2**map.getZoom());
-  model.scale.setScalar(inView==='cockpit'?1:inView==='spot'?spotScale():Math.max(1,mpp*60/77));
+  model.scale.setScalar(inView==='cockpit'||inView==='seat'?1:inView==='spot'?spotScale():Math.max(1,mpp*60/77));
   if(trackLine&&s.i!==lastI){lastI=s.i;trackLine.geometry.setDrawRange(0,s.i+1);curtain.geometry.setDrawRange(0,6*s.i)}
   map.triggerRepaint();
   $('seek').value=t;readout(s);drawCursor();applySun(s);
@@ -1719,16 +1765,19 @@ function filmShots(){
   const up=EVENTS.find(e=>e.k==='takeoff'),down=EVENTS.find(e=>e.k==='landing'),name=e=>placeName(stateAt(e.t));
   // the wheels leave the ground a little after the recording stops saying "ground": when it has climbed 60 ft
   const first=up?pts.filter(q=>!q.gnd&&q.t>=up.t&&q.t<up.t+60):[],low=Math.min(...first.map(q=>q.alt)),lift=first.slice(first.findIndex(q=>q.alt===low)).find(q=>q.alt>low+60)?.t??up?.t;
-  if(up)mk({...up,t:lift},lift-11,lift+7,10,{fix:[260,130],title:'Takeoff',sub:[name(up),at(up)]});
+  if(up)mk({...up,t:lift},lift-11,lift+7,10,{fix:[330,125],title:'Takeoff',sub:[name(up),at(up)]});
   // which moments: the strongest of each kind first, then a second turn or low pass
-  const mid=EVENTS.filter(e=>KIND[e.k]&&e.k!=='takeoff'&&e.k!=='landing'&&!(up&&e.t-up.t<45)&&!(down&&down.t-e.t<45)),got=[],n0={};
+  const mid=EVENTS.filter(e=>KIND[e.k]&&e.k!=='takeoff'&&e.k!=='landing'&&!(up&&e.t-up.t<45)&&!(down&&down.t-e.t<45)),got=[],clear=(a,b)=>[0,.25,.5,.75,1].every(f=>{const x=a+(b-a)*f;return WX.cloudAt(x,stateAt(x).h)<.4});let seat=0;
   for(const k of['topg','turn','low','circle','descent','climb','turn','descent','low']){const e=mid.filter(x=>x.k===k&&!got.some(g=>Math.abs(g.t-x.t)<90)).sort((a,b)=>b.v-a.v)[0];if(e&&got.length<5)got.push(e)}
   for(const e0 of got){
     // the top G is nearly always pulled in a steep turn: show both numbers
     const tw=e0.k==='topg'&&EVENTS.find(x=>x.k==='turn'&&Math.abs(x.t-e0.t)<=30),e=tw?{...tw,t:e0.t,g:e0.txt}:e0;
     const L=/ L$/.test(e.txt),R=/ R$/.test(e.txt),b=stateAt(e.t).eb||0,sd=(R||(!L&&b>0))?1:-1,txt=e.txt.replace(/ L$/,' left').replace(/ R$/,' right');
     // round the outside of a turn, where the top of the wing shows
-    if(e.k==='turn'||e.k==='topg')mk(e,e.t-24,e.t+20,8,{cam:[[180+20*sd,8,250],[180+75*sd,20,185]],title:KIND[e.k][0],sub:[txt+(e.g?', '+e.g:'')+' est.',at(e)],top:!!e.g});
+    // the best turn is shown twice: from outside, then from the captain's seat, if there is something to see
+    if(e.k==='turn'||e.k==='topg'){const o={title:KIND[e.k][0],sub:[txt+(e.g?', '+e.g:'')+' est.',at(e)]},in2=!seat&&clear(e.t-5,e.t+14);
+      mk(e,e.t-24,e.t+(in2?4:20),in2?6.5:8,{...o,cam:[[180+20*sd,8,250],[180+75*sd,20,185]],top:!!e.g});
+      if(in2){seat=1;mk(e,e.t-5,e.t+14,6,{...o,in:'cockpit',sub:['from the cockpit',o.sub[0]]})}}
     else if(e.k==='circle')mk(e,e.t-190,e.t+5,9,{cam:[[180,30,620],[230,42,520]],title:'Full circle',sub:['to the '+txt,at(e)]});
     else if(e.k==='low')mk(e,e.t-18,e.t+16,8,{cam:[[-55,7,230],[-125,4,180]],sun:true,title:'Low pass',sub:[txt.replace(/\d+/,x=>(+x).toLocaleString('en-US')),at(e)]});
     else mk(e,e.t-14,e.t+14,7,{cam:e.k==='climb'?[[205,-5,270],[245,3,200]]:[[150,24,260],[110,12,200]],title:KIND[e.k][0],sub:[txt,at(e)]})}
@@ -1740,7 +1789,8 @@ function filmShots(){
     for(let i=0;i<25;i++)for(const o of[0,-60,60]){const q=same[Math.floor((i+.5)/25*same.length)],m=q.t+o,a=Math.max(pts[0].t,m-60),b=Math.min(pts.at(-1).t,m+60);
       const bad=[0,.25,.5,.75,1].reduce((k,f)=>k+fog(a+(b-a)*f)*2,0)+Math.abs(i-12)*.06+Math.abs(o)*.005+(unbroken(a,b,75)?0:99);if(!best||bad<best.bad)best={bad,q,m,a,b}}
     mk({t:best.m},best.a,best.b,8,{cam:[[230,9,230],[290,4,200]],title:top.alt>25000?'Cruising':'At the top',sub:[n(Math.max(...pts.filter(q=>q.t>=best.a&&q.t<=best.b).map(q=>q.alt||0),best.q.alt-300))+' ft',clock(best.m)]})}
-  if(down)mk({...down,t:MV.td<Infinity?MV.td:down.t},Math.min(MV.td,down.t)-9,Math.min(MV.td,down.t)+8,10,{fix:[230,110],title:'Landing',sub:[name(down),at(down)]});
+  const td=down&&Math.min(MV.td,down.t);if(down&&clear(td-20,td-3))mk(down,td-23,td-3,6.5,{in:'cockpit',title:'On approach',sub:['from the cockpit',name(down)]});
+  if(down)mk({...down,t:MV.td<Infinity?MV.td:down.t},Math.min(MV.td,down.t)-9,Math.min(MV.td,down.t)+8,10,{fix:[230,125],title:'Landing',sub:[name(down),at(down)]});
   return out.length>1?out.sort((a,b)=>a.a-b.a):[];
 }
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -1764,6 +1814,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)snd.ctx?.su
 // what a film scene sounds like at its moment u (0..1), from where the plane really is and how fast it comes closer
 function shotSound(sh,u,spot){
   const T=sh.a+(sh.b-sh.a)*u,s=stateAt(T),v=(s.gs||0)*.5144,kind={'Takeoff':'takeoff','Landing':'landing','Steep descent':'dive','Steep climb':'climb','Steep turn':'turn','Top G':'turn','Full circle':'circle','Low pass':'low'}[sh.title]||'cruise';
+  if(sh.in)return jetScene({kind:'cabin',v,u,far:220});
   if(!sh.fix)return jetScene({kind,v,u,far:220,side:Math.sin(u*2.4)*.4});
   return nearSound(kind,s,spot,T,MV.td,u);
 }
@@ -1778,9 +1829,13 @@ async function setShot(me,sh,[min,max]){
     const gone=()=>film!==me;
     const e=stateAt(sh.t),here=[e.lon,e.lat],floor=await demAt(...here)??0;if(gone())return;
     const sun=sunPos(sh.t,e.lat,e.lon),lit=Math.cos((sun.az-(e.trk||0)-90)*DEG)>0?1:-1;             // +1 = the right side is in the sun
+    me.in=sh.in||'';map.setMaxPitch(120);if(!sh.in)map.setVerticalFieldOfView(36.87);
     me.u=0;const far=map.getContainer().clientWidth<map.getContainer().clientHeight?1.55:1;           // stand further back on an upright phone
-    if(sh.fix){const spot=offset(offset(here,e.trk||0,sh.fix[0]*far),(e.trk||0)+90*lit,sh.fix[1]*far);me.spot=spot;        // standing beside the runway
-      me.aim=(s,ll,alt)=>{try{map.jumpTo(map.calculateCameraOptionsFromTo(spot,Math.max(floor,elevAt(spot)??0)+5,ll,alt+2*me.u))}catch(x){}}}
+    if(sh.fix){const spot=offset(offset(here,e.trk||0,sh.fix[0]*far),(e.trk||0)+90*lit,sh.fix[1]);me.spot=spot;        // standing beside the runway
+      // like the spotter view: a zoom lens that keeps the plane large
+      me.aim=(s,ll,alt)=>{const y=Math.max(floor,elevAt(spot)??0)+3.2,d=Math.hypot((ll[0]-spot[0])*111320*Math.cos(ll[1]*DEG),(ll[1]-spot[1])*111320,alt-y);
+        map.setVerticalFieldOfView(Math.max(9,Math.min(far>1?58:44,2*Math.atan((far>1?92:58)/d)/DEG)));try{map.jumpTo(map.calculateCameraOptionsFromTo(spot,y,ll,alt+2*me.u))}catch(x){}}}
+    else if(sh.in)me.aim=aimCockpit;
     else me.aim=(s,ll,alt)=>{const [A,B]=sh.cam,u=me.u,f=u*u*(3-2*u),v=A.map((x,k)=>(x+(B[k]-x)*f)*(k===2?far:1)),ang=(sh.sun?-lit:1)*v[0],from=offset(ll,(s.trk||0)+ang,v[2]*Math.cos(v[1]*DEG));
       try{map.jumpTo(map.calculateCameraOptionsFromTo(from,Math.max(alt+v[2]*Math.sin(v[1]*DEG),(elevAt(from)||0)+20),ll,alt))}catch(x){}};
     // behind the dark: move there and let the ground load; near high ground, look straight down first (see arrive)
@@ -1788,7 +1843,7 @@ async function setShot(me,sh,[min,max]){
     const poll=async(ok,min,max)=>{const t0=performance.now();for(;;){await wait(100);if(gone())return;const d=performance.now()-t0;if(d>max||(d>min&&ok()))return}};
     const known=()=>Math.abs((elevAt(planeAt.ll)??1e9)-floor)<150;
     if(floor>150&&stateAt(sh.a).h-floor<1500&&!known()){map.jumpTo({center:planeAt.ll,zoom:13,pitch:0,bearing:0,elevation:0});await poll(known,0,4000);if(gone())return;setT(sh.a)}
-    await poll(()=>map.areTilesLoaded(),min,max);if(gone())return;
+    await poll(()=>map.areTilesLoaded()&&city.state!==1&&(city.state!==2||city.field||city.bare),min,max);if(gone())return;
     clearView(sh.fix&&Array.from({length:12},(_,i)=>{const q=stateAt(sh.a+(sh.b-sh.a)*i/11);return [me.spot,Math.max(floor,elevAt(me.spot)??0)+5,[q.lon,q.lat],q.h]}));
 }
 async function playFilm(){
@@ -1819,7 +1874,7 @@ async function playFilm(){
   if(on){snd.mus?.level(.3);snd.mus?.settle();veil.classList.add('on');arrive();setTimeout(()=>veil.classList.remove('on'),500)}
 }
 function endFilm(keep){
-  if(!film)return;const f=film;film=null;if(!keep)sndStop();clearView();Object.assign(cam,f.cam);$('view').value=f.view;handlers();
+  if(!film)return;const f=film;film=null;map.setVerticalFieldOfView(36.87);map.setMaxPitch(inView&&inView===f.view?120:85);if(!keep)sndStop();clearView();Object.assign(cam,f.cam);$('view').value=f.view;handlers();
   $('veil').classList.remove('on');$('cap').classList.remove('on');for(const e of $('veil').children)e.textContent='';
   if(!keep){document.body.classList.remove('cine');map.resize();if(pts.length){setT(t);drawProfile()}}
 }
@@ -1827,12 +1882,14 @@ $('film').onclick=()=>playFilm();
 
 // ---- vertical video: scripts/make_video.mjs opens the page with ?video=1, steps through these frames and saves each one.
 // 15 to 30 seconds: takeoff, up to three moments, landing, then the door opening with the flight's numbers
-if(new URLSearchParams(location.search).get('video'))window.replayVideo={
+if(new URLSearchParams(location.search).get('video'))window.replayVideo={get dbg(){return [city.state,!!city.field,!!city.bare]},
   async init(fps=30){
     await ready;for(let i=0;!pts.length||i<150&&$('film').hidden&&$('arr').hidden;i++)await wait(200);
     const all=filmShots(),ends=all.filter(x=>x.fix),mid=all.filter(x=>!x.fix),rank=x=>x.top?0:['Top G','Steep turn','Steep descent','Low pass','Steep climb','Full circle','Cruising','At the top'].indexOf(x.title)+1||9;
-    const best=[];for(const x of [...mid].sort((a,b)=>rank(a)-rank(b)))if(best.length<3&&!(best.length>1&&best.some(y=>y.title===x.title)&&mid.some(y=>!best.includes(y)&&y.title!==x.title)))best.push(x);
-    const L=[...ends,...best].sort((a,b)=>a.a-b.a).map(x=>({...x,sec:x.fix?5:best.length>2?3.9:4.2}));if(canArrive())L.push({arrive:true,sec:best.length>2?8:8.5});
+    const seat=mid.filter(x=>x.in&&x.title!=='On approach'),appr=mid.filter(x=>x.title==='On approach'),out=mid.filter(x=>!x.in),best=[];for(const x of [...out].sort((a,b)=>rank(a)-rank(b)))if(best.length<3&&!(best.length>1&&best.some(y=>y.title===x.title)&&out.some(y=>!best.includes(y)&&y.title!==x.title)))best.push(x);
+    // the turn from outside and from the cockpit follow each other; 30 seconds at most
+    const L=[...ends,...best,...seat.filter(x=>best.some(y=>y.t===x.t)),...appr].sort((a,b)=>a.a-b.a),park=canArrive()?7:0,k=Math.min(1,(29.6-park)/L.reduce((n,x)=>n+(x.fix?5:4.2),0));
+    for(const [i,x] of L.entries())L[i]={...x,sec:Math.round((x.fix?5:4.2)*k*10)/10};if(park)L.push({arrive:true,sec:park});
     video={fps,L,cur:-1};document.body.classList.add('cine','vid');map.resize();
     const day=new Date(pts[0].t*1000).toLocaleDateString('en-US',{timeZone:TZ,month:'long',day:'numeric',year:'numeric'}),type=AIR[info.type]||'777X';
     $('vtop').children[0].textContent=(pts.find(p=>p.cs)?.cs||info.reg||'')+' test flight';$('vtop').children[1].textContent='Boeing '+type+' · '+day;
@@ -1841,7 +1898,7 @@ if(new URLSearchParams(location.search).get('video'))window.replayVideo={
   async frame(i,k){
     const v=video,sh=v.L[i],N=Math.round(sh.sec*v.fps),T=k/v.fps,fresh=v.cur!==i,cap=$('cap'),edge=Math.min(1,(T+.02)/.25,(N-k)/v.fps/.25);
     if(fresh){v.cur=i;
-      if(sh.arrive){film=null;Object.assign(cam,{ang:215,elev:8,dist:300});cap.style.opacity=0;arrive();while(!cine?.trk&&cine?.trk!==0)await wait(100)}
+      if(sh.arrive){film=null;map.setVerticalFieldOfView(36.87);map.setMaxPitch(85);Object.assign(cam,{ang:215,elev:8,dist:300});cap.style.opacity=0;arrive();while(!cine?.trk&&cine?.trk!==0)await wait(100)}
       else{endArrive();document.body.classList.add('cine');map.resize();film={cam:{...cam},view:'chase',aim(){}};await setShot(film,sh,[1500,15000]);cap.children[0].textContent=sh.title;cap.children[1].textContent=sh.sub.filter(Boolean).join(' · ')}}
     if(sh.arrive){const S=T<1.2?6+T*2:T<5?8.4+(T-1.2)*2.05:16.2+(T-5)*.6;cineFrame(cine.t0+S*1000);
       const o=Math.max(0,Math.min(1,(T-2.2)/.6));$('card').style.opacity=o;$('card').querySelectorAll('dl div').forEach((d,q)=>d.style.opacity=Math.max(0,Math.min(1,(T-2.6-q*.1)/.35)))}

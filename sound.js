@@ -43,7 +43,7 @@ window.jetScene=s=>{
   if(s.kind==='takeoff')return {...b,roar:near*(1.05-.35*ahead),whine:near*(.25+.6*ahead),wind:.05,pitch:.95};
   if(s.kind==='landing'){const rev=s.td>1.2?Math.min(1,(s.td-1.2)/1.5)*Math.max(.35,1-Math.max(0,s.td-6)/8):0;                 // reverse thrust just after touchdown
     return {...b,roar:near*(.3+.6*rev),whine:near*(.35+.3*ahead),wind:.12*near,pitch:.45+.35*rev}}
-  const k={dive:[.16,.12,.5+.45*s.u,.3],climb:[.85,.4,.25,.95],turn:[.5,.25,.42,.7],circle:[.32,.16,.22,.6],low:[.6,.42,.2,.65],cruise:[.3,.2,.34,.65]}[s.kind]||[.3,.2,.3,.6];
+  const k={dive:[.16,.12,.5+.45*s.u,.3],climb:[.85,.4,.25,.95],turn:[.5,.25,.42,.7],circle:[.32,.16,.22,.6],low:[.6,.42,.2,.65],cruise:[.3,.2,.34,.65],cabin:[.12,.16,.5,.4]}[s.kind]||[.3,.2,.3,.6];
   return {far:Math.min(s.far,260),dop:1,pan,roar:k[0],whine:k[1],wind:k[2]*(.55+.45*fast),pitch:k[3]};
 };
 // the arrival scene, T seconds in: engines running down, then a quiet apron
@@ -101,6 +101,6 @@ window.jetLevel=(shots,i,u)=>{
   const s=shots[i],mid=shots.filter(x=>!x.fix&&!x.arrive),k=mid.indexOf(s);
   if(s.title==='Takeoff')return .15+.5*u*u;
   if(s.title==='Landing')return .55-.25*u;
-  if(s.top)return 1;
+  if(s.top||s.in&&s.title!=='On approach')return 1;
   const calm=/Cruising|At the top/.test(s.title)?-.3:0;return Math.min(.92,.55+.35*(k+u)/Math.max(1,mid.length)+calm);
 };

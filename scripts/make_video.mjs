@@ -17,7 +17,7 @@ const open=async()=>{const p=await browser.newPage({viewport:{width:540,height:9
 const [p0,L]=await open(),start=[];let n=0;for(const s of L){start.push(n);n+=s.frames}
 console.log(`${(n/FPS).toFixed(1)} s:`,L.map(s=>`${s.title} ${s.sub}`).join(' | '));
 // FLAGGED_ONLY: quiet flights, with nothing but takeoff, cruise and landing, get no video (and no error)
-if(!L.length||process.env.FLAGGED_ONLY&&!L.some(s=>!['Takeoff','Landing','Arrival','Cruising','At the top'].includes(s.title))){console.log('nothing flagged on this flight: no video');await browser.close();srv.close();process.exit(L.length||process.env.FLAGGED_ONLY?0:1)}
+if(!L.length||process.env.FLAGGED_ONLY&&!L.some(s=>!['Takeoff','Landing','On approach','Arrival','Cruising','At the top'].includes(s.title))){console.log('nothing flagged on this flight: no video');await browser.close();srv.close();process.exit(L.length||process.env.FLAGGED_ONLY?0:1)}
 const todo=L.map((_,i)=>i).sort((a,b)=>L[b].frames-L[a].frames),file=k=>path.join(dir,String(k).padStart(5,'0')+'.jpg');
 await Promise.all(Array.from({length:Math.min(+workers,L.length)},async(_,w)=>{const p=w?(await open())[0]:p0;
   for(let i;(i=todo.shift())!==undefined;){const T=Date.now();

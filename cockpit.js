@@ -37,7 +37,8 @@ window.cockpit=cv=>{
   // navigation display: the track flown (white) and still to fly (magenta), track up
   function nd(X,Y,w,h,d){
     const cx=X+w/2,cy=Y+h*.86,r=Math.min(h*.72,w*.62),k=r/d.range,f=Math.min(h,w)*.05;clip(X,Y,w,h,()=>{
-      x.strokeStyle='#5d6672';x.lineWidth=1;x.beginPath();x.arc(cx,cy,r/2,0,7);x.stroke();x.strokeStyle=W1;x.beginPath();x.arc(cx,cy,r,0,7);x.stroke();font(f);
+      // range rings, only the part inside the screen: some iPhones draw a whole circle past the edge of a clipped area
+      const ring=(q,c)=>{x.strokeStyle=c;x.lineWidth=1;x.beginPath();let on=false;for(let i=0;i<=180;i++){const a=i*2*R,px=cx+q*Math.sin(a),py=cy-q*Math.cos(a);if(px<X+1||px>X+w-1||py>Y+h-1||py<Y){on=false;continue}on?x.lineTo(px,py):x.moveTo(px,py);on=true}x.stroke()};ring(r/2,'#5d6672');ring(r,W1);font(f);
       for(let q=0;q<360;q+=5){const b=(q-d.hdg-90)*R,l=q%10===0?.045:.022;line(W1,1,[cx+r*Math.cos(b),cy+r*Math.sin(b)],[cx+r*(1-l)*Math.cos(b),cy+r*(1-l)*Math.sin(b)]);if(q%30===0){x.save();x.translate(cx+r*.9*Math.cos(b),cy+r*.9*Math.sin(b));x.rotate(b+Math.PI/2);T(q/10,0,0,W1,'center');x.restore()}}
       const path=(P,c,w)=>{if(P.length<2)return;x.strokeStyle=c;x.lineWidth=w;x.lineJoin='round';x.beginPath();P.forEach(([a,b],i)=>i?x.lineTo(cx+a*k,cy-b*k):x.moveTo(cx+a*k,cy-b*k));x.stroke()};path(d.past,W1,1.3);path(d.next,MG,2);
       for(const [a,b,n] of d.places){const px=cx+a*k,py=cy-b*k;x.strokeStyle=CY;x.lineWidth=1.3;x.beginPath();x.arc(px,py,f*.42,0,7);x.stroke();font(f*.9);T(n,px+f*.7,py,CY)}

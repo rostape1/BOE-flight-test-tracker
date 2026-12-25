@@ -13,5 +13,5 @@
   script, trail is position only (no heights). Option: have google/Code.gs store altitude in each
   trail point so the live path climbs/descends. adsb.lol / adsb.fi don't allow direct browser calls (no CORS).
 - ~~Cockpit view~~ done (with instruments).
-- **More of Boeing Field:** runway and taxiway lights, typical parked planes, control tower, windsock.
-- **Window seat view**, **timeline of the day**, **compare two flights**, **season map**.
+- **Boeing Field control tower:** needs a confirmed position and height.
+- **Timeline of the day**, **compare two flights**, **season map**.
