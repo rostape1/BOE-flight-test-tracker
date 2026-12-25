@@ -23,10 +23,10 @@ window.jetSound=ctx=>{
   chain(loop(white),F('bandpass',900,.8),G(.05),hum);hum.connect(mix);
   const to=(p,v,w,k=.07)=>p.setTargetAtTime(v,w,k);
   return {out,
-    set(s,w=ctx.currentTime){const pitch=s.pitch??.6,dop=s.dop??1,far=s.far??200,f=(500+1750*pitch)*dop;
-      to(out.gain,.62,w,.12);to(roar.gain,(s.roar||0)*1.15,w);to(whine.gain,(s.whine||0)*.55,w);to(wind.gain,(s.wind||0)*.75,w);to(hum.gain,s.hum||0,w,.4);
-      for(const [o,k] of tones)to(o.frequency,f*k,w);to(hf.frequency,f*1.02,w);to(mf.frequency,(380+420*pitch)*dop,w);to(wf.frequency,450+900*(s.wind||0),w);
-      to(air.frequency,700+11000*Math.exp(-far/450),w);to(pan.pan,Math.max(-.8,Math.min(.8,s.pan||0)),w)},
+    set(s,w=ctx.currentTime,k=.07){const pitch=s.pitch??.6,dop=s.dop??1,far=s.far??200,f=(500+1750*pitch)*dop;
+      to(out.gain,.62,w,.12);to(roar.gain,(s.roar||0)*1.15,w,k);to(whine.gain,(s.whine||0)*.55,w,k);to(wind.gain,(s.wind||0)*.75,w,k);to(hum.gain,s.hum||0,w,.4);
+      for(const [o,m] of tones)to(o.frequency,f*m,w,k);to(hf.frequency,f*1.02,w,k);to(mf.frequency,(380+420*pitch)*dop,w,k);to(wf.frequency,450+900*(s.wind||0),w,k);
+      to(air.frequency,700+11000*Math.exp(-far/450),w,k);to(pan.pan,Math.max(-.8,Math.min(.8,s.pan||0)),w,k)},
     quiet(w=ctx.currentTime,fall=.12){out.gain.cancelScheduledValues(w);to(out.gain,0,w,fall)},
     hit(name,w=ctx.currentTime){
       const puff=(buf,f,g,at,len,q=.8,f2=f)=>{const s=ctx.createBufferSource(),e=G(0),x=F('bandpass',f,q);s.buffer=buf;x.frequency.setValueAtTime(f,at);x.frequency.exponentialRampToValueAtTime(f2,at+len);
@@ -93,7 +93,7 @@ window.jetMusic=ctx=>{
     level(x,w=ctx.currentTime){lev=x;set(pad.gain,.75+.25*x,w);set(pf.frequency,620+2900*x*x,w);set(bass.gain,.45+.4*x,w);set(keys.gain,1-.6*ramp(.3,.8),w);
       set(arp.gain,ramp(.18,.5)*.85,w);set(pulse.gain,ramp(.38,.75)*.8,w);set(drum.gain,ramp(.45,.8)*.85,w);set(hat.gain,ramp(.62,.95)*.7,w);set(lead.gain,ramp(.7,1)*.95,w)},
     settle(){if(ending<0)ending=0},
-    pump(until){while(on&&next<until){write(next);next+=BAR}},
+    pump(until){if(on&&next<ctx.currentTime)next=ctx.currentTime+.05;while(on&&next<until){write(next);next+=BAR}},
     stop(w=ctx.currentTime,fall=.35){on=false;out.gain.cancelScheduledValues(w);out.gain.setTargetAtTime(0,w,fall)}};
 };
 // how full the music is at moment u of film scene i: it grows from the takeoff on and is fullest in the hardest turn

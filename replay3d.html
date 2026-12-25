@@ -155,6 +155,7 @@ a.vid{display:inline-block;font:700 13px var(--mono);border:1px solid var(--blue
 <script src="sound.js"></script>
 <script src="cockpit.js"></script>
 <script src="airfield.js"></script>
+<script>{const m=/(?:^|\/)\d{4}-(\d\d)-/.exec(new URLSearchParams(location.search).get('f')||'');if(m)airfield.green=airfield.season(m[1]-1)}</script>
 <script type="module">
 import * as THREE from 'https://cdnjs.cloudflare.com/ajax/libs/three.js/0.187.0/three.module.min.js';
 const $=id=>document.getElementById(id);
@@ -172,6 +173,12 @@ maplibregl.addProtocol('usgs',async(q,ac)=>{
 });
 // Boeing Field and Moses Lake: the aerial photos, with sharp paint and grain added close up (airfield.js)
 const HERE=location.href.replace(/[^/]*([?#].*)?$/,'');
+// the height tiles hold the sea floor too: raise it to sea level, or the ocean lies kilometres too low and light shows through its seams
+const seaCv=typeof OffscreenCanvas==='undefined'?null:new OffscreenCanvas(256,256),seaG=seaCv?.getContext('2d',{willReadFrequently:true});
+maplibregl.addProtocol('dem',async(q,ac)=>{const r=await fetch(q.url.replace(/^dem:/,'https:'),{signal:ac.signal});if(!r.ok)throw new Error('no height tile');const raw=await r.arrayBuffer();if(!seaG)return {data:raw};
+  const im=await createImageBitmap(new Blob([raw],{type:'image/png'}),{colorSpaceConversion:'none',premultiplyAlpha:'none'});seaG.drawImage(im,0,0);const I=seaG.getImageData(0,0,256,256),D=I.data;let sea=false;
+  for(let i=0;i<D.length;i+=4)if(D[i]<128){D[i]=128;D[i+1]=D[i+2]=0;sea=true}
+  return {data:sea?await createImageBitmap(I,{colorSpaceConversion:'none',premultiplyAlpha:'none'}):raw}});
 maplibregl.addProtocol('field',async(q,ac)=>{const [id,...k]=q.url.slice(8).split('?')[0].split('/');return {data:await airfield[id].tile(HERE+id+'/',...k.map(Number),ac.signal)}});
 const BFI=[-122.32178, 47.50978, -122.27783, 47.55429];
 const map=new maplibregl.Map({container:'map',center:[-122.30,47.53],zoom:8,pitch:55,maxPitch:85,
@@ -191,9 +198,9 @@ const map=new maplibregl.Map({container:'map',center:[-122.30,47.53],zoom:8,pitc
       mwh:{type:'raster',tiles:['field://mwh/{z}/{x}/{y}'],tileSize:512,minzoom:15,maxzoom:20,bounds:[-119.34448,47.15984,-119.27856,47.23449]},
       // building shapes and heights from OpenStreetMap (a height that nobody has mapped is a guess of about 5 m)
       ofm:{type:'vector',url:'https://tiles.openfreemap.org/planet',attribution:'<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a>'},
-      dem:{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:13,
+      dem:{type:'raster-dem',tiles:['dem://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:13,
         attribution:'terrain <a href="https://registry.opendata.aws/terrain-tiles/">AWS Terrain Tiles</a>'},
-      shade:{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:13}},
+      shade:{type:'raster-dem',tiles:['dem://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:13}},
     layers:[{id:'bare',type:'background',paint:{'background-color':'#6b6f60'}},{id:'osm',type:'raster',source:'osm',paint:{'raster-saturation':-0.25},layout:{visibility:'none'}},
       {id:'s2',type:'raster',source:'s2',paint:{'raster-brightness-min':.12,'raster-saturation':-.1}},{id:'usgs',type:'raster',source:'usgs',minzoom:9},{id:'bfi',type:'raster',source:'bfi',minzoom:14},{id:'mwh',type:'raster',source:'mwh',minzoom:14},
       // satellite pictures of the sea were taken on different days and do not match: one even colour over them
@@ -697,7 +704,7 @@ map.on('load',()=>map.addLayer({id:'three',type:'custom',renderingMode:'3d',
       if(city.field)lampsFor(city.field);
       renderer.render(city.scene,camera)}
     if(mwh.show){camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(mwh.o,0)));lampsFor(mwh.field);renderer.render(mwh.scene,camera)}
-    if(trackOrigin){camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(trackOrigin,0)));renderer.render(trackScene,camera)}
+    if(trackOrigin&&!film&&!cine){camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(trackOrigin,0)));renderer.render(trackScene,camera)}
     if(planeAt){camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(planeAt.ll,planeAt.alt)));WX.back();placeShadow(planeAt.ll,planeAt.alt);placeGlow(camera.projectionMatrix);envSky.cloud=1-WX.sun;updateEnv();
       const P=camera.projectionMatrix;renderer.render(planeScene,realCamera(P));camera.projectionMatrix=P;WX.front()}
   }}));
@@ -711,7 +718,7 @@ function demAt(lon,lat){                              // terrain height in metre
   const z=12,n=2**z,x=(lon+180)/360*n,r=lat*DEG,y=(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n,X=Math.floor(x),Y=Math.floor(y),k=X+'/'+Y;
   demTiles[k]??=fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${k}.png`,{signal:AbortSignal.timeout?.(6000)}).then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>createImageBitmap(b,{colorSpaceConversion:'none'})).then(b=>{
     const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.drawImage(b,0,0);return g.getImageData(0,0,256,256).data}).catch(()=>{delete demTiles[k];return null});
-  return demTiles[k].then(d=>{if(!d)return null;const i=(Math.floor((y-Y)*256)*256+Math.floor((x-X)*256))*4;return d[i]*256+d[i+1]+d[i+2]/256-32768});
+  return demTiles[k].then(d=>{if(!d)return null;const i=(Math.floor((y-Y)*256)*256+Math.floor((x-X)*256))*4;return Math.max(0,d[i]*256+d[i+1]+d[i+2]/256-32768)});
 }
 async function heights(P){
   const fix=[];                                       // [time, terrain, shift] at each takeoff and touchdown
@@ -782,7 +789,9 @@ function hazeFrom(T){
   const m=T.pixelsPerMeter,D=T.cameraToCenterDistance/m,near=Math.max(D/2,D+T.elevation/Math.cos(Math.min(T.pitch,89.25)*DEG)),far=T.farZ/m,q=far/(far-near),at=d=>q*(1-near/d),up=Math.max(0,T.getCameraAltitude?.()??0);
   // the reported visibility is for the ground; the air clears with height
   const d0=Math.max(1500,Math.min(far*(.3+.12*Math.min(1,up/6000)),.9/Math.max(1e-7,WX.haze()*Math.exp(-up/1300))));
-  hazeK=[at(d0),at(Math.min(far*.6,d0*3))];
+  // above a wide layer of cloud, the haze closes before the clouds end: no strip of bare ground behind them
+  const hi=Math.min(1,up/6000),end=Math.min(far*(.6+.5*hi),d0*3,WX.below(up)?95000:1e9);
+  hazeK=[at(Math.min(d0*(1-.3*hi),end*.4)),at(end)];
 }
 // the map stops drawing the ground well short of the horizon when the camera looks almost level: draw it as far as the eye
 // would see from that height (the free view keeps the map's own limit)
@@ -941,6 +950,13 @@ function tidy(a){
   for(let i=0;i<a.length;i++)if(a[i].trk==null){let j=i;while(j<a.length&&a[j].trk==null)j++;
     const p=a[i-1],q=a[j]&&a[j].t-(p?.t??a[j].t)<120?a[j]:null,u=(p??q)?.trk;
     for(let k=i;k<j;k++)a[k].trk=u==null?null:p&&q?(u+(((q.trk-u+540)%360)-180)*(a[k].t-p.t)/(q.t-p.t)+360)%360:u;i=j}
+  // the reported heading comes a second or two late in turns, and is stale after a gap in reception: where it disagrees with the
+  // way the plane really moved, use the direction between the positions around it
+  const crs=(p,q)=>Math.atan2((q.lon-p.lon)*Math.cos(p.lat*R),q.lat-p.lat)/R,fix=a.map((p,i)=>{
+    if(p.gnd||!(p.gs>=100)||p.trk==null)return null;let l=i-1,n=i+1;while(l>0&&p.t-a[l].t<2)l--;while(n<a.length-1&&a[n].t-p.t<2)n++;
+    const b=a[l],c=a[n];if(!b||!c||b.gnd||c.gnd)return null;const x=p.t-b.t,y=c.t-p.t;if(x<1||y<1||x>60||y>60)return null;
+    const k=crs(b,p),d=((crs(p,c)-k+540)%360)-180;if(Math.abs(d)>100)return null;const h=(k+d*x/(x+y)+720)%360;return Math.abs(((h-p.trk+540)%360)-180)>1.5?h:null});
+  fix.forEach((h,i)=>{if(h!=null)a[i].trk=h});
   return a;
 }
 // estimated bank (degrees, + = right) at each point, from the turn rate over about 10 s and the speed:
@@ -1045,6 +1061,8 @@ const WX=(()=>{
   }
   // how much cloud there is at a moment and height, 0..1
   const cloudAt=(tt,h)=>{if(!active())return 0;const r=D.rows.reduce((m,x)=>Math.abs(x.t-tt)<Math.abs(m.t-tt)?x:m);return Math.max(pick(r.c,h-150),pick(r.c,h),pick(r.c,h+150))};
+  // is there a thick layer of cloud under this height?
+  const below=h=>{if(!active())return false;state();let n=0;for(let k=0;k<NB&&HM*k/NB<h-300;k++){n=cov[k]>.45?n+HM/NB:0;if(n>1300)return true}return false};
   function state(){
     if(S.t===t)return;S.t=t;
     const R=D.rows;let i=0;while(i<R.length-2&&R[i+1].t<=t)i++;
@@ -1213,8 +1231,8 @@ void main(){ivec2 c=ivec2(gl_FragCoord.xy),m=textureSize(tF,0)-1;oF=oB=oD=vec4(0
     for(const [k,a] of[['position',cp],['dir',cd],['wsa',ca]])cg.setAttribute(k,new THREE.BufferAttribute(a,3).setUsage(THREE.DynamicDrawUsage));cg.setIndex(ci);
     const trailU={uP:u(new THREE.Matrix4()),uEye:ray.uEye,uC:u(v3())};
     const trail=mk(new THREE.Mesh(cg,new THREE.RawShaderMaterial({glslVersion:THREE.GLSL3,uniforms:trailU,transparent:true,depthWrite:false,side:THREE.DoubleSide,
-      vertexShader:`in vec3 position,dir,wsa;uniform mat4 uP;uniform vec3 uEye;out float s,a;void main(){vec3 v=position-uEye;float d=length(v);vec3 n=cross(dir,v);n/=max(length(n),1e-3);
-        s=wsa.y;a=wsa.z*smoothstep(15.,160.,d);gl_Position=uP*vec4(position+n*wsa.x*wsa.y,1.);}`,
+      vertexShader:`in vec3 position,dir,wsa;uniform mat4 uP;uniform vec3 uEye;out float s,a;void main(){vec3 v=position-uEye;float d=length(v);
+        s=wsa.y;a=wsa.z*smoothstep(15.,160.,d);gl_Position=uP*vec4(position+dir*wsa.x*wsa.y,1.);}`,
       fragmentShader:`precision highp float;in float s,a;uniform vec3 uC;out vec4 o;void main(){float e=1.-s*s;o=vec4(uC,a*e*e);}`})));
     // rain or snow: streaks in a box that travels with the camera
     const RN=small?350:600,rp=new Float32Array(RN*6),re=new Float32Array(RN*2);for(let i=0;i<RN;i++){for(let k=0;k<3;k++)rp[i*6+k]=rp[i*6+3+k]=rnd();re[i*2+1]=1}
@@ -1295,14 +1313,18 @@ void main(){ivec2 c=ivec2(gl_FragCoord.xy),m=textureSize(tF,0)-1;oF=oB=oD=vec4(0
   function contrail(g,cl){
     const now=ctAt(t);if(now<.3&&ctAt(t-120)<.3)return;
     const s=pts[idxAt(t)],v=Math.max(80,(s.gs||0)*.5144),k=model.scale.x,life=now>1.2?700:22,w=D.w;
-    const put=(i,x,y,z,dx,dy,dz,wd,al)=>{for(let r=0;r<2;r++){const m=(r?1:-1)*10.5*k,h=Math.hypot(dx,dz)||1,o=(r*g.CN*2+i*2)*3;
-      for(let e=0;e<2;e++){const j=o+e*3;g.cp[j]=x-dz/h*m;g.cp[j+1]=y-3*k;g.cp[j+2]=z+dx/h*m;g.cd[j]=dx;g.cd[j+1]=dy;g.cd[j+2]=dz;g.ca[j]=wd;g.ca[j+1]=e?1:-1;g.ca[j+2]=al}}};
-    let X=0,Y=0,Z=0;
+    // each trail leaves its own engine: placed with the bank the plane had there, on the same smooth curve the plane flies
+    const put=(r,i,q,d,wd,al)=>{const o=(r*g.CN*2+i*2)*3;for(let e=0;e<2;e++){const j=o+e*3;g.cp[j]=q.x;g.cp[j+1]=q.y;g.cp[j+2]=q.z;g.cd[j]=d.x;g.cd[j+1]=d.y;g.cd[j+2]=d.z;g.ca[j]=wd;g.ca[j+1]=e?1:-1;g.ca[j+2]=al}};
+    const E=new THREE.Euler(0,0,0,model.rotation.order),P=new THREE.Vector3(),P2=new THREE.Vector3(),side=[],now2=[0,1].map(r=>new THREE.Vector3((r?1:-1)*10.5*k,-3*k,45*k).applyEuler(model.rotation)),fix=[],last=[0,1].map(r=>new THREE.Vector3((r?1:-1)*10.5*k,-3*k,10*k).applyEuler(model.rotation));
     for(let i=0;i<g.CN;i++){
-      const age=(45*k)/v+life*(i/(g.CN-1))**2.2,tt=t-age,j=idxAt(tt),a=pts[j],b=pts[Math.min(j+1,pts.length-1)],f=b.t>a.t?clamp((tt-a.t)/(b.t-a.t)):0;
-      const x=(a.lon+(b.lon-a.lon)*f-planeAt.ll[0])*111320*cl+w[2]*age,z=-(a.lat+(b.lat-a.lat)*f-planeAt.ll[1])*111320-w[3]*age,y=a.h+(b.h-a.h)*f-planeAt.alt;
-      const c=tt<pts[0].t||(a.alt||0)<15000?0:clamp(ctAt(tt)),sp=age-45*k/v;
-      put(i,x,y,z,X-x,Y-y,Z-z,(1.4+Math.min(sp,12)*1.1+Math.sqrt(sp)*3)*k,.8*c*sm(0,.05,sp)*(1-i/(g.CN-1))**.7/(1+sp*.004));X=x;Y=y;Z=z}
+      const age=(45*k)/v+.07*k*i+life*(i/(g.CN-1))**2.6,tt=t-age,a=stateAt(Math.max(tt,pts[0].t)),sp=age-45*k/v,wind=age*sm(1,12,sp);                       // the wind takes hold only once the trail is left behind
+      P.set((a.lon-planeAt.ll[0])*111320*cl+w[2]*wind,a.h-planeAt.alt,-(a.lat-planeAt.ll[1])*111320-w[3]*wind);E.set(0,-(a.trk||0)*DEG,-(a.gnd?0:a.roll??a.eb??0)*DEG);
+      const c=tt<pts[0].t||(a.alt||0)<15000?0:clamp(ctAt(tt)),wd=(1.4+Math.min(sp,12)*1.1+Math.sqrt(sp)*3)*k,al=.8*c*sm(0,.05,sp)*(1-i/(g.CN-1))**.7/(1+sp*.004);
+      for(let r=0;r<2;r++){const q=new THREE.Vector3((r?1:-1)*10.5*k,-3*k,0).applyEuler(E).add(P);
+        if(!i)fix[r]=now2[r].clone().sub(q);q.addScaledVector(fix[r],Math.exp(-sp*v/(160*k)));
+        // the side of the ribbon, square to the line of sight; carried along the trail so it never flips where you look straight down it
+        const n=last[r].clone().sub(q).normalize().cross(P2.copy(q).sub(g.U.uEye.value).normalize()),end=n.length();if(side[r]&&n.dot(side[r])<0)n.negate();
+        if(side[r])n.addScaledVector(side[r],.12);if(n.lengthSq()>1e-9)side[r]=n.normalize();put(r,i,q,side[r]||n,wd,al*(1-(1-sm(.04,.3,end))*(1-sm(1,2.5,sp))));last[r]=q}}   // the first stretch is thin when seen end-on
     for(const q of['position','dir','wsa'])g.cg.attributes[q].needsUpdate=true;
     const a=g.U.cAmb.value,l=g.U.cLit.value;if(!show){const h=col.hz;g.trailU.uC.value.set(...h)}else g.trailU.uC.value.set(clamp(a.x+l.x),clamp(a.y+l.y),clamp(a.z+l.z));
     trailOn=true;
@@ -1343,7 +1365,7 @@ void main(){ivec2 c=ivec2(gl_FragCoord.xy),m=textureSize(tF,0)-1;oF=oB=oD=vec4(0
   $('flight').addEventListener('change',()=>{$('file').value=''});   // a track file opened before has no satellite pictures of its own
   $('wx').onclick=()=>set(!W.on);
   try{if(localStorage.getItem('replay3d-weather')==='0')set(false)}catch(e){}
-  return Object.assign(W,{load,cloudAt,haze:()=>S.haze||0,sky,bases,back,front,text});
+  return Object.assign(W,{load,cloudAt,below,haze:()=>S.haze||0,sky,bases,back,front,text});
 })();
 // ---- end of weather -----------------------------------------------------------------------
 
@@ -1359,8 +1381,18 @@ function stateAt(tt){
   const cr=k=>{const A=p0?.[k],B=a[k],C=b[k],D=p3?.[k];
     if(!ok||[A,B,C,D].some(x=>typeof x!=='number'))return lerp(B,C,f);
     const f2=f*f,f3=f2*f;return .5*(2*B+(C-A)*f+(2*A-5*B+4*C-D)*f2+(3*B-A-3*C+D)*f3)};
-  return {i,lat:cr('lat'),lon:cr('lon'),alt:cr('alt'),h:cr('h'),gnd:f<.5?a.gnd:b.gnd,gs:lerp(a.gs,b.gs,f),
-    trk:angLerp(a.trk,b.trk,f),vr:f<.5?a.vr:b.vr,ias:f<.5?a.ias:b.ias,roll:f<.5?a.roll:b.roll,eb:lerp(a.eb,b.eb,f),eg:lerp(a.eg,b.eg,f)};
+  // in the air: the curve that leaves one position and reaches the next with the speed and heading known there, however far apart in
+  // time they are; the nose points along it
+  const cl=Math.cos(a.lat*DEG)*111320,dt=b.t-a.t,X=(b.lon-a.lon)*cl,Y=(b.lat-a.lat)*111320,D=Math.hypot(X,Y);
+  if(!a.gnd&&!b.gnd&&f>0&&D>25&&a.trk!=null&&b.trk!=null){
+    const way=Math.atan2(X,Y)/DEG,end=p=>{const h=(Math.abs((p.trk-way+900)%360-180)>100?way:p.trk)*DEG,m=Math.min(1.6*D,Math.max(.6*D,(p.gs||0)*.5144*dt));return[Math.sin(h)*m,Math.cos(h)*m]},A=end(a),B=end(b);
+    const g=1-f,pos=k=>f*f*(3-2*f)*(k?Y:X)+f*g*g*A[k]-f*f*g*B[k],vel=k=>6*f*g*(k?Y:X)+g*(1-3*f)*A[k]-f*(2-3*f)*B[k];
+    // height the same way, from the climb rates, without ever overshooting
+    const up=(k,u)=>{const S=b[k]-a[k],m=p=>{const v=p.vr==null?S:p.vr/60*u*dt;return S>0?Math.min(3*S,Math.max(0,v)):Math.max(3*S,Math.min(0,v))};return typeof S==='number'&&isFinite(S)?a[k]+f*f*(3-2*f)*S+f*g*g*m(a)-f*f*g*m(b):cr(k)};
+    return {...rest(),alt:a.alt==null||b.alt==null?cr('alt'):up('alt',1),h:up('h',FT),lat:a.lat+pos(1)/111320,lon:a.lon+pos(0)/cl,trk:(Math.atan2(vel(0),vel(1))/DEG+360)%360}}
+  return {...rest(),lat:cr('lat'),lon:cr('lon'),trk:angLerp(a.trk,b.trk,f)};
+  function rest(){return {i,alt:cr('alt'),h:cr('h'),gnd:f<.5?a.gnd:b.gnd,gs:lerp(a.gs,b.gs,f),
+    vr:f<.5?a.vr:b.vr,ias:f<.5?a.ias:b.ias,roll:f<.5?a.roll:b.roll,eb:a.eb==null&&b.eb==null?null:lerp(a.eb??0,b.eb??0,f),eg:lerp(a.eg,b.eg,f)}}
 }
 // if the ground loads after a paused view was drawn, set the plane on it
 map.on('idle',()=>{if(playing||cine||film||!planeAt||!pts.length)return;const s=stateAt(t),e=elevAt(planeAt.ll);
@@ -1874,7 +1906,7 @@ function route(W){
     if(!between){v=view(w,soft((f-w.f0)/w.len));brg=(w.hd??s.trk??0)+w.side*v[0]}
     // up high the camera turns slowly from where it left one moment to where the next one begins
     else{const x=(f-w.f1)/(n.f0-w.f1),A=view(w,1),B=view(n,0),p=(w.hd??stateAt(w.t1).trk??0)+w.side*A[0],q=(n.hd??stateAt(n.t0).trk??0)+n.side*B[0];v=x<.5?A:B;brg=p+((q-p)%360+540)%360*soft(x)-180*soft(x)}
-    const D=v[2]*(tall?1.55:1),L=Math.min(Math.exp(pick(far,u)[0])*(tall?1.5:1),between?400*2**(2.4*Math.min(3.6,(n.f0-w.f1)/2)):1e9),d=Math.exp(Math.log(L)+(Math.log(D)-Math.log(L))*c),e=(40+(v[1]-40)*c)*DEG;
+    const D=tall?Math.max(260,v[2]*1.08):v[2]*.85,L=Math.min(Math.exp(pick(far,u)[0])*(tall?1.5:1),between?400*2**(2.4*Math.min(3.6,(n.f0-w.f1)/2)):1e9),d=Math.exp(Math.log(L)+(Math.log(D)-Math.log(L))*c),e=(40+(v[1]-40)*c)*DEG;
     // look at the smoothed route, but never so far from the plane that it leaves the picture
     const m=pick(mid,u),ox=m[0]-ll[0]*k*cl,oy=m[1]-ll[1]*k,r=Math.hypot(ox,oy),lim=d*(tall?.09:.17),z=(1-c)*(r>1?lim*Math.tanh(r*Math.min(1,d/L)/lim)/r:0),look=[ll[0]+ox*z/k/cl,ll[1]+oy*z/k],from=offset(look,brg,d*Math.cos(e));
     try{map.jumpTo(map.calculateCameraOptionsFromTo(from,Math.max(alt+d*Math.sin(e),(elevAt(from)||0)+20),look,alt))}catch(q){}};
@@ -1893,9 +1925,9 @@ function sndStart(tap){
   try{if(!snd.ctx){snd.ctx=new (window.AudioContext||window.webkitAudioContext)();snd.jet=jetSound(snd.ctx);snd.mus=jetMusic(snd.ctx);snd.ctx.onstatechange=sndLabel}
     if(navigator.audioSession)navigator.audioSession.type='playback';                  // iPhone: play even with the ringer switched off, like a video
     if(tap||snd.ctx.state!=='running')snd.ctx.resume().catch(()=>{})}catch(e){snd.on=false}
-  if(snd.ctx&&!snd.iv)snd.iv=setInterval(()=>{                                         // keeps the music written half a second ahead
+  if(snd.ctx&&!snd.iv)snd.iv=setInterval(()=>{                                         // keeps the music written a few seconds ahead
     if(!film&&!cine){clearInterval(snd.iv);snd.iv=0;return}
-    if(!sndLive())return;if(film&&!snd.mus.playing)snd.mus.start();snd.mus.pump(snd.ctx.currentTime+.5)},100);
+    if(!sndLive())return;if(film&&!snd.mus.playing)snd.mus.start();snd.mus.pump(snd.ctx.currentTime+3)},100);
   sndLabel();
 }
 const sndLive=()=>snd.on&&snd.ctx?.state==='running'&&!document.hidden;
@@ -1929,7 +1961,7 @@ async function setShot(me,sh,[min,max]){
         map.setVerticalFieldOfView(Math.max(9,Math.min(far>1?58:44,2*Math.atan((far>1?92:58)/d)/DEG)));try{map.jumpTo(map.calculateCameraOptionsFromTo(spot,y,ll,alt+2*me.u))}catch(x){}}}
     else if(sh.in)me.aim=aimCockpit;
     else if(sh.route)me.aim=(s,ll,alt)=>sh.cam(me,s,ll,alt);
-    else me.aim=(s,ll,alt)=>{const [A,B]=sh.cam,u=me.u,f=u*u*(3-2*u),v=A.map((x,k)=>(x+(B[k]-x)*f)*(k===2?far:1)),ang=(sh.sun?-lit:1)*v[0],from=offset(ll,(s.trk||0)+ang,v[2]*Math.cos(v[1]*DEG));
+    else me.aim=(s,ll,alt)=>{const [A,B]=sh.cam,u=me.u,f=u*u*(3-2*u),v=A.map((x,k)=>{const y=x+(B[k]-x)*f;return k<2?y:far>1?Math.max(260,y*1.08):y*.85}),ang=(sh.sun?-lit:1)*v[0],from=offset(ll,(s.trk||0)+ang,v[2]*Math.cos(v[1]*DEG));
       try{map.jumpTo(map.calculateCameraOptionsFromTo(from,Math.max(alt+v[2]*Math.sin(v[1]*DEG),(elevAt(from)||0)+20),ll,alt))}catch(x){}};
     // behind the dark: move there and let the ground load; near high ground, look straight down first (see arrive)
     setT(sh.a);
@@ -1949,7 +1981,7 @@ function letGo(now){const h=$('hold');h.classList.remove('on');clearTimeout(hold
 // fetches the ground pictures around the next scene while this one plays, so that the browser has them at hand
 function fetchAhead(sh){
   const p=stateAt(sh.t),low=p.h<2500,la=p.lat*DEG,X=(p.lon+180)/360,Y=(1-Math.asinh(Math.tan(la))/Math.PI)/2,L=[];
-  for(const [id,Z] of[['s2',low?[12,14]:[9,11]],['usgs',low?[13,15]:[10,12]],['dem',low?[12,13]:[9,11]]]){const u=map.getSource(id)?.tiles?.[0]?.replace(/^usgs:/,'https:');if(!u)continue;
+  for(const [id,Z] of[['s2',low?[12,14]:[9,11]],['usgs',low?[13,15]:[10,12]],['dem',low?[12,13]:[9,11]]]){const u=map.getSource(id)?.tiles?.[0]?.replace(/^(usgs|dem):/,'https:');if(!u)continue;
     for(const z of Z){const x=Math.floor(X*2**z),y=Math.floor(Y*2**z);for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)L.push(u.replace('{z}',z).replace('{x}',x+i).replace('{y}',y+j))}}
   (async()=>{while(L.length&&film)await Promise.all(L.splice(0,6).map(u=>fetch(u).then(r=>r.blob()).catch(()=>{})))})();
 }
@@ -1961,7 +1993,7 @@ async function playFilm(story){
   veil.children[0].textContent=pts.find(p=>p.cs)?.cs||info.reg||'Flight';
   veil.children[1].textContent=(story?'Flight story · ':'Highlights · ')+new Date(pts[0].t*1000).toLocaleDateString('en-US',{timeZone:TZ,weekday:'long',month:'long',day:'numeric'});
   for(const [i,sh] of shots.entries()){
-    cap.classList.remove('on');if(i){await holdPicture();if(gone())return letGo(1)}
+    cap.classList.remove('on');if(i){if(sndLive())snd.jet.set({far:260,dop:1,pan:0,roar:.2,whine:.1,wind:.28,pitch:.5},undefined,.5);await holdPicture();if(gone())return letGo(1)}
     await setShot(me,sh,i?[250,3200]:[1700,5000]);if(gone())return;
     cap.children[0].textContent=sh.title;cap.children[1].textContent=sh.sub.filter(Boolean).join(' · ');
     veil.classList.remove('on');letGo();cap.classList.add('on');if(shots[i+1])setTimeout(()=>{if(!gone())fetchAhead(shots[i+1])},i?300:1500);
@@ -1969,7 +2001,7 @@ async function playFilm(story){
       if(gone())return done();
       const dt=Math.min(.12,Math.max(0,(now-last)/1000));last=now;const u=me.u=Math.min(1,me.u+dt/sh.len);
       const was=t;easeDt=dt;setT(sh.time?sh.time(u):sh.a+(sh.b-sh.a)*u);easeDt=0;alerts(was,t);sh.say?.(u);
-      if(sndLive()){snd.mus.level(sh.near?.35+.5*sh.near(u):jetLevel(shots,i,u));if((1-u)*sh.len<.4)snd.jet.quiet();else snd.jet.set(shotSound(sh,u,me.spot));if(sh.title==='Landing'&&was<MV.td&&t>=MV.td)snd.jet.hit('touch')}
+      if(sndLive()){snd.mus.level(sh.near?.35+.5*sh.near(u):jetLevel(shots,i,u));snd.jet.set(shotSound(sh,u,me.spot),undefined,u*sh.len<1.2?.35:.07);if(sh.title==='Landing'&&was<MV.td&&t>=MV.td)snd.jet.hit('touch')}
       u<1?requestAnimationFrame(step):done()};requestAnimationFrame(step)});
     if(gone())return;
     if(!i)veil.children[0].textContent=veil.children[1].textContent='';
@@ -2002,7 +2034,7 @@ if(new URLSearchParams(location.search).get('video'))window.replayVideo={get dbg
     return L.map(x=>({title:x.title||'Arrival',sub:x.sub?.join(' · ')||'',frames:Math.round(x.sec*fps)}))},
   // draws frame k of scene i; scenes must be stepped in order from their first frame
   async frame(i,k){
-    const v=video,sh=v.L[i],N=Math.round(sh.sec*v.fps),T=k/v.fps,fresh=v.cur!==i,cap=$('cap'),edge=Math.min(1,(T+.02)/.12,(N-k)/v.fps/.12);
+    const v=video,sh=v.L[i],N=Math.round(sh.sec*v.fps),T=k/v.fps,fresh=v.cur!==i,cap=$('cap');
     if(fresh){v.cur=i;
       if(sh.arrive){film=null;map.setVerticalFieldOfView(36.87);map.setMaxPitch(85);Object.assign(cam,{ang:215,elev:8,dist:300});cap.style.opacity=0;arrive();while(!cine?.trk&&cine?.trk!==0)await wait(100)}
       else{endArrive();document.body.classList.add('cine');map.resize();film={cam:{...cam},view:'chase',aim(){}};await setShot(film,sh,[1500,15000]);cap.children[0].textContent=sh.title;cap.children[1].textContent=sh.sub.filter(Boolean).join(' · ')}}
@@ -2010,7 +2042,7 @@ if(new URLSearchParams(location.search).get('video'))window.replayVideo={get dbg
       const o=Math.max(0,Math.min(1,(T-2.2)/.6));$('card').style.opacity=o;$('card').querySelectorAll('dl div').forEach((d,q)=>d.style.opacity=Math.max(0,Math.min(1,(T-2.6-q*.1)/.35)))}
     else{film.u=k/N;easeDt=fresh?0:1/v.fps;setT(sh.a+(sh.b-sh.a)*film.u);easeDt=0;
       const c=Math.max(0,Math.min(1,(T-.25)/.35));cap.style.opacity=c;cap.style.transform=`translateY(${(1-c)*10}px)`}
-    $('vtop').style.opacity=i?0:Math.max(0,Math.min(1,(N/v.fps-T)/.5));$('veil').style.opacity=i===0&&T<.3?0:i===v.L.length-1&&k>N/2?0:1-edge;
+    $('vtop').style.opacity=i?0:Math.max(0,Math.min(1,(N/v.fps-T)/.5));$('veil').style.opacity=0;
     const t0=performance.now();map.triggerRepaint();await new Promise(r=>map.once('render',r));
     while(!map.areTilesLoaded()&&performance.now()-t0<(fresh?20000:2500)){await wait(40);map.triggerRepaint();await new Promise(r=>map.once('render',r))}
     if(sh.arrive&&fresh)await wait(1500);
