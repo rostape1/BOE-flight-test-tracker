@@ -941,6 +941,13 @@ function tidy(a){
   for(let i=0;i<a.length;i++)if(a[i].trk==null){let j=i;while(j<a.length&&a[j].trk==null)j++;
     const p=a[i-1],q=a[j]&&a[j].t-(p?.t??a[j].t)<120?a[j]:null,u=(p??q)?.trk;
     for(let k=i;k<j;k++)a[k].trk=u==null?null:p&&q?(u+(((q.trk-u+540)%360)-180)*(a[k].t-p.t)/(q.t-p.t)+360)%360:u;i=j}
+  // the reported heading comes a second or two late in turns, and is stale after a gap in reception: where it disagrees with the
+  // way the plane really moved, use the direction between the positions around it
+  const crs=(p,q)=>Math.atan2((q.lon-p.lon)*Math.cos(p.lat*R),q.lat-p.lat)/R,fix=a.map((p,i)=>{
+    if(p.gnd||!(p.gs>=100)||p.trk==null)return null;let l=i-1,n=i+1;while(l>0&&p.t-a[l].t<2)l--;while(n<a.length-1&&a[n].t-p.t<2)n++;
+    const b=a[l],c=a[n];if(!b||!c||b.gnd||c.gnd)return null;const x=p.t-b.t,y=c.t-p.t;if(x<1||y<1||x>60||y>60)return null;
+    const k=crs(b,p),d=((crs(p,c)-k+540)%360)-180;if(Math.abs(d)>100)return null;const h=(k+d*x/(x+y)+720)%360;return Math.abs(((h-p.trk+540)%360)-180)>1.5?h:null});
+  fix.forEach((h,i)=>{if(h!=null)a[i].trk=h});
   return a;
 }
 // estimated bank (degrees, + = right) at each point, from the turn rate over about 10 s and the speed:
@@ -1295,14 +1302,15 @@ void main(){ivec2 c=ivec2(gl_FragCoord.xy),m=textureSize(tF,0)-1;oF=oB=oD=vec4(0
   function contrail(g,cl){
     const now=ctAt(t);if(now<.3&&ctAt(t-120)<.3)return;
     const s=pts[idxAt(t)],v=Math.max(80,(s.gs||0)*.5144),k=model.scale.x,life=now>1.2?700:22,w=D.w;
-    const put=(i,x,y,z,dx,dy,dz,wd,al)=>{for(let r=0;r<2;r++){const m=(r?1:-1)*10.5*k,h=Math.hypot(dx,dz)||1,o=(r*g.CN*2+i*2)*3;
-      for(let e=0;e<2;e++){const j=o+e*3;g.cp[j]=x-dz/h*m;g.cp[j+1]=y-3*k;g.cp[j+2]=z+dx/h*m;g.cd[j]=dx;g.cd[j+1]=dy;g.cd[j+2]=dz;g.ca[j]=wd;g.ca[j+1]=e?1:-1;g.ca[j+2]=al}}};
-    let X=0,Y=0,Z=0;
+    // each trail leaves its own engine: placed with the bank the plane had there, on the same smooth curve the plane flies
+    const put=(r,i,q,d,wd,al)=>{const o=(r*g.CN*2+i*2)*3;for(let e=0;e<2;e++){const j=o+e*3;g.cp[j]=q.x;g.cp[j+1]=q.y;g.cp[j+2]=q.z;g.cd[j]=d.x;g.cd[j+1]=d.y;g.cd[j+2]=d.z;g.ca[j]=wd;g.ca[j+1]=e?1:-1;g.ca[j+2]=al}};
+    const E=new THREE.Euler(0,0,0,model.rotation.order),P=new THREE.Vector3(),now2=[0,1].map(r=>new THREE.Vector3((r?1:-1)*10.5*k,-3*k,45*k).applyEuler(model.rotation)),fix=[],last=[0,1].map(r=>new THREE.Vector3((r?1:-1)*10.5*k,-3*k,10*k).applyEuler(model.rotation));
     for(let i=0;i<g.CN;i++){
-      const age=(45*k)/v+life*(i/(g.CN-1))**2.2,tt=t-age,j=idxAt(tt),a=pts[j],b=pts[Math.min(j+1,pts.length-1)],f=b.t>a.t?clamp((tt-a.t)/(b.t-a.t)):0;
-      const x=(a.lon+(b.lon-a.lon)*f-planeAt.ll[0])*111320*cl+w[2]*age,z=-(a.lat+(b.lat-a.lat)*f-planeAt.ll[1])*111320-w[3]*age,y=a.h+(b.h-a.h)*f-planeAt.alt;
-      const c=tt<pts[0].t||(a.alt||0)<15000?0:clamp(ctAt(tt)),sp=age-45*k/v;
-      put(i,x,y,z,X-x,Y-y,Z-z,(1.4+Math.min(sp,12)*1.1+Math.sqrt(sp)*3)*k,.8*c*sm(0,.05,sp)*(1-i/(g.CN-1))**.7/(1+sp*.004));X=x;Y=y;Z=z}
+      const age=(45*k)/v+.07*k*i+life*(i/(g.CN-1))**2.6,tt=t-age,a=stateAt(Math.max(tt,pts[0].t)),sp=age-45*k/v,wind=age*sm(1,12,sp);                       // the wind takes hold only once the trail is left behind
+      P.set((a.lon-planeAt.ll[0])*111320*cl+w[2]*wind,a.h-planeAt.alt,-(a.lat-planeAt.ll[1])*111320-w[3]*wind);E.set(0,-(a.trk||0)*DEG,-(a.gnd?0:a.roll??a.eb??0)*DEG);
+      const c=tt<pts[0].t||(a.alt||0)<15000?0:clamp(ctAt(tt)),wd=(1.4+Math.min(sp,12)*1.1+Math.sqrt(sp)*3)*k,al=.8*c*sm(0,.05,sp)*(1-i/(g.CN-1))**.7/(1+sp*.004);
+      for(let r=0;r<2;r++){const q=new THREE.Vector3((r?1:-1)*10.5*k,-3*k,0).applyEuler(E).add(P);
+        if(!i)fix[r]=now2[r].clone().sub(q);q.addScaledVector(fix[r],Math.exp(-sp*v/(160*k)));put(r,i,q,last[r].clone().sub(q),wd,al);last[r]=q}}
     for(const q of['position','dir','wsa'])g.cg.attributes[q].needsUpdate=true;
     const a=g.U.cAmb.value,l=g.U.cLit.value;if(!show){const h=col.hz;g.trailU.uC.value.set(...h)}else g.trailU.uC.value.set(clamp(a.x+l.x),clamp(a.y+l.y),clamp(a.z+l.z));
     trailOn=true;
@@ -1359,8 +1367,18 @@ function stateAt(tt){
   const cr=k=>{const A=p0?.[k],B=a[k],C=b[k],D=p3?.[k];
     if(!ok||[A,B,C,D].some(x=>typeof x!=='number'))return lerp(B,C,f);
     const f2=f*f,f3=f2*f;return .5*(2*B+(C-A)*f+(2*A-5*B+4*C-D)*f2+(3*B-A-3*C+D)*f3)};
-  return {i,lat:cr('lat'),lon:cr('lon'),alt:cr('alt'),h:cr('h'),gnd:f<.5?a.gnd:b.gnd,gs:lerp(a.gs,b.gs,f),
-    trk:angLerp(a.trk,b.trk,f),vr:f<.5?a.vr:b.vr,ias:f<.5?a.ias:b.ias,roll:f<.5?a.roll:b.roll,eb:lerp(a.eb,b.eb,f),eg:lerp(a.eg,b.eg,f)};
+  // in the air: the curve that leaves one position and reaches the next with the speed and heading known there, however far apart in
+  // time they are; the nose points along it
+  const cl=Math.cos(a.lat*DEG)*111320,dt=b.t-a.t,X=(b.lon-a.lon)*cl,Y=(b.lat-a.lat)*111320,D=Math.hypot(X,Y);
+  if(!a.gnd&&!b.gnd&&f>0&&D>25&&a.trk!=null&&b.trk!=null){
+    const way=Math.atan2(X,Y)/DEG,end=p=>{const h=(Math.abs((p.trk-way+900)%360-180)>100?way:p.trk)*DEG,m=Math.min(1.6*D,Math.max(.6*D,(p.gs||0)*.5144*dt));return[Math.sin(h)*m,Math.cos(h)*m]},A=end(a),B=end(b);
+    const g=1-f,pos=k=>f*f*(3-2*f)*(k?Y:X)+f*g*g*A[k]-f*f*g*B[k],vel=k=>6*f*g*(k?Y:X)+g*(1-3*f)*A[k]-f*(2-3*f)*B[k];
+    // height the same way, from the climb rates, without ever overshooting
+    const up=(k,u)=>{const S=b[k]-a[k],m=p=>{const v=p.vr==null?S:p.vr/60*u*dt;return S>0?Math.min(3*S,Math.max(0,v)):Math.max(3*S,Math.min(0,v))};return typeof S==='number'&&isFinite(S)?a[k]+f*f*(3-2*f)*S+f*g*g*m(a)-f*f*g*m(b):cr(k)};
+    return {...rest(),alt:a.alt==null||b.alt==null?cr('alt'):up('alt',1),h:up('h',FT),lat:a.lat+pos(1)/111320,lon:a.lon+pos(0)/cl,trk:(Math.atan2(vel(0),vel(1))/DEG+360)%360}}
+  return {...rest(),lat:cr('lat'),lon:cr('lon'),trk:angLerp(a.trk,b.trk,f)};
+  function rest(){return {i,alt:cr('alt'),h:cr('h'),gnd:f<.5?a.gnd:b.gnd,gs:lerp(a.gs,b.gs,f),
+    vr:f<.5?a.vr:b.vr,ias:f<.5?a.ias:b.ias,roll:f<.5?a.roll:b.roll,eb:a.eb==null&&b.eb==null?null:lerp(a.eb??0,b.eb??0,f),eg:lerp(a.eg,b.eg,f)}}
 }
 // if the ground loads after a paused view was drawn, set the plane on it
 map.on('idle',()=>{if(playing||cine||film||!planeAt||!pts.length)return;const s=stateAt(t),e=elevAt(planeAt.ll);
@@ -1893,9 +1911,9 @@ function sndStart(tap){
   try{if(!snd.ctx){snd.ctx=new (window.AudioContext||window.webkitAudioContext)();snd.jet=jetSound(snd.ctx);snd.mus=jetMusic(snd.ctx);snd.ctx.onstatechange=sndLabel}
     if(navigator.audioSession)navigator.audioSession.type='playback';                  // iPhone: play even with the ringer switched off, like a video
     if(tap||snd.ctx.state!=='running')snd.ctx.resume().catch(()=>{})}catch(e){snd.on=false}
-  if(snd.ctx&&!snd.iv)snd.iv=setInterval(()=>{                                         // keeps the music written half a second ahead
+  if(snd.ctx&&!snd.iv)snd.iv=setInterval(()=>{                                         // keeps the music written a few seconds ahead
     if(!film&&!cine){clearInterval(snd.iv);snd.iv=0;return}
-    if(!sndLive())return;if(film&&!snd.mus.playing)snd.mus.start();snd.mus.pump(snd.ctx.currentTime+.5)},100);
+    if(!sndLive())return;if(film&&!snd.mus.playing)snd.mus.start();snd.mus.pump(snd.ctx.currentTime+3)},100);
   sndLabel();
 }
 const sndLive=()=>snd.on&&snd.ctx?.state==='running'&&!document.hidden;
@@ -1961,7 +1979,7 @@ async function playFilm(story){
   veil.children[0].textContent=pts.find(p=>p.cs)?.cs||info.reg||'Flight';
   veil.children[1].textContent=(story?'Flight story · ':'Highlights · ')+new Date(pts[0].t*1000).toLocaleDateString('en-US',{timeZone:TZ,weekday:'long',month:'long',day:'numeric'});
   for(const [i,sh] of shots.entries()){
-    cap.classList.remove('on');if(i){await holdPicture();if(gone())return letGo(1)}
+    cap.classList.remove('on');if(i){if(sndLive())snd.jet.set({far:260,dop:1,pan:0,roar:.2,whine:.1,wind:.28,pitch:.5},undefined,.5);await holdPicture();if(gone())return letGo(1)}
     await setShot(me,sh,i?[250,3200]:[1700,5000]);if(gone())return;
     cap.children[0].textContent=sh.title;cap.children[1].textContent=sh.sub.filter(Boolean).join(' · ');
     veil.classList.remove('on');letGo();cap.classList.add('on');if(shots[i+1])setTimeout(()=>{if(!gone())fetchAhead(shots[i+1])},i?300:1500);
@@ -1969,7 +1987,7 @@ async function playFilm(story){
       if(gone())return done();
       const dt=Math.min(.12,Math.max(0,(now-last)/1000));last=now;const u=me.u=Math.min(1,me.u+dt/sh.len);
       const was=t;easeDt=dt;setT(sh.time?sh.time(u):sh.a+(sh.b-sh.a)*u);easeDt=0;alerts(was,t);sh.say?.(u);
-      if(sndLive()){snd.mus.level(sh.near?.35+.5*sh.near(u):jetLevel(shots,i,u));if((1-u)*sh.len<.4)snd.jet.quiet();else snd.jet.set(shotSound(sh,u,me.spot));if(sh.title==='Landing'&&was<MV.td&&t>=MV.td)snd.jet.hit('touch')}
+      if(sndLive()){snd.mus.level(sh.near?.35+.5*sh.near(u):jetLevel(shots,i,u));snd.jet.set(shotSound(sh,u,me.spot),undefined,u*sh.len<1.2?.35:.07);if(sh.title==='Landing'&&was<MV.td&&t>=MV.td)snd.jet.hit('touch')}
       u<1?requestAnimationFrame(step):done()};requestAnimationFrame(step)});
     if(gone())return;
     if(!i)veil.children[0].textContent=veil.children[1].textContent='';
