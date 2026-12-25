@@ -1220,8 +1220,8 @@ void main(){ivec2 c=ivec2(gl_FragCoord.xy),m=textureSize(tF,0)-1;oF=oB=oD=vec4(0
     for(const [k,a] of[['position',cp],['dir',cd],['wsa',ca]])cg.setAttribute(k,new THREE.BufferAttribute(a,3).setUsage(THREE.DynamicDrawUsage));cg.setIndex(ci);
     const trailU={uP:u(new THREE.Matrix4()),uEye:ray.uEye,uC:u(v3())};
     const trail=mk(new THREE.Mesh(cg,new THREE.RawShaderMaterial({glslVersion:THREE.GLSL3,uniforms:trailU,transparent:true,depthWrite:false,side:THREE.DoubleSide,
-      vertexShader:`in vec3 position,dir,wsa;uniform mat4 uP;uniform vec3 uEye;out float s,a;void main(){vec3 v=position-uEye;float d=length(v);vec3 n=cross(dir,v);n/=max(length(n),1e-3);
-        s=wsa.y;a=wsa.z*smoothstep(15.,160.,d);gl_Position=uP*vec4(position+n*wsa.x*wsa.y,1.);}`,
+      vertexShader:`in vec3 position,dir,wsa;uniform mat4 uP;uniform vec3 uEye;out float s,a;void main(){vec3 v=position-uEye;float d=length(v);
+        s=wsa.y;a=wsa.z*smoothstep(15.,160.,d);gl_Position=uP*vec4(position+dir*wsa.x*wsa.y,1.);}`,
       fragmentShader:`precision highp float;in float s,a;uniform vec3 uC;out vec4 o;void main(){float e=1.-s*s;o=vec4(uC,a*e*e);}`})));
     // rain or snow: streaks in a box that travels with the camera
     const RN=small?350:600,rp=new Float32Array(RN*6),re=new Float32Array(RN*2);for(let i=0;i<RN;i++){for(let k=0;k<3;k++)rp[i*6+k]=rp[i*6+3+k]=rnd();re[i*2+1]=1}
@@ -1304,13 +1304,16 @@ void main(){ivec2 c=ivec2(gl_FragCoord.xy),m=textureSize(tF,0)-1;oF=oB=oD=vec4(0
     const s=pts[idxAt(t)],v=Math.max(80,(s.gs||0)*.5144),k=model.scale.x,life=now>1.2?700:22,w=D.w;
     // each trail leaves its own engine: placed with the bank the plane had there, on the same smooth curve the plane flies
     const put=(r,i,q,d,wd,al)=>{const o=(r*g.CN*2+i*2)*3;for(let e=0;e<2;e++){const j=o+e*3;g.cp[j]=q.x;g.cp[j+1]=q.y;g.cp[j+2]=q.z;g.cd[j]=d.x;g.cd[j+1]=d.y;g.cd[j+2]=d.z;g.ca[j]=wd;g.ca[j+1]=e?1:-1;g.ca[j+2]=al}};
-    const E=new THREE.Euler(0,0,0,model.rotation.order),P=new THREE.Vector3(),now2=[0,1].map(r=>new THREE.Vector3((r?1:-1)*10.5*k,-3*k,45*k).applyEuler(model.rotation)),fix=[],last=[0,1].map(r=>new THREE.Vector3((r?1:-1)*10.5*k,-3*k,10*k).applyEuler(model.rotation));
+    const E=new THREE.Euler(0,0,0,model.rotation.order),P=new THREE.Vector3(),P2=new THREE.Vector3(),side=[],now2=[0,1].map(r=>new THREE.Vector3((r?1:-1)*10.5*k,-3*k,45*k).applyEuler(model.rotation)),fix=[],last=[0,1].map(r=>new THREE.Vector3((r?1:-1)*10.5*k,-3*k,10*k).applyEuler(model.rotation));
     for(let i=0;i<g.CN;i++){
       const age=(45*k)/v+.07*k*i+life*(i/(g.CN-1))**2.6,tt=t-age,a=stateAt(Math.max(tt,pts[0].t)),sp=age-45*k/v,wind=age*sm(1,12,sp);                       // the wind takes hold only once the trail is left behind
       P.set((a.lon-planeAt.ll[0])*111320*cl+w[2]*wind,a.h-planeAt.alt,-(a.lat-planeAt.ll[1])*111320-w[3]*wind);E.set(0,-(a.trk||0)*DEG,-(a.gnd?0:a.roll??a.eb??0)*DEG);
       const c=tt<pts[0].t||(a.alt||0)<15000?0:clamp(ctAt(tt)),wd=(1.4+Math.min(sp,12)*1.1+Math.sqrt(sp)*3)*k,al=.8*c*sm(0,.05,sp)*(1-i/(g.CN-1))**.7/(1+sp*.004);
       for(let r=0;r<2;r++){const q=new THREE.Vector3((r?1:-1)*10.5*k,-3*k,0).applyEuler(E).add(P);
-        if(!i)fix[r]=now2[r].clone().sub(q);q.addScaledVector(fix[r],Math.exp(-sp*v/(160*k)));put(r,i,q,last[r].clone().sub(q),wd,al);last[r]=q}}
+        if(!i)fix[r]=now2[r].clone().sub(q);q.addScaledVector(fix[r],Math.exp(-sp*v/(160*k)));
+        // the side of the ribbon, square to the line of sight; carried along the trail so it never flips where you look straight down it
+        const n=last[r].clone().sub(q).normalize().cross(P2.copy(q).sub(g.U.uEye.value).normalize()),end=n.length();if(side[r]&&n.dot(side[r])<0)n.negate();
+        if(side[r])n.addScaledVector(side[r],.12);if(n.lengthSq()>1e-9)side[r]=n.normalize();put(r,i,q,side[r]||n,wd,al*(1-(1-sm(.04,.3,end))*(1-sm(1,2.5,sp))));last[r]=q}}   // the first stretch is thin when seen end-on
     for(const q of['position','dir','wsa'])g.cg.attributes[q].needsUpdate=true;
     const a=g.U.cAmb.value,l=g.U.cLit.value;if(!show){const h=col.hz;g.trailU.uC.value.set(...h)}else g.trailU.uC.value.set(clamp(a.x+l.x),clamp(a.y+l.y),clamp(a.z+l.z));
     trailOn=true;
