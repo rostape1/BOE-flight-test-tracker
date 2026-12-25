@@ -66,7 +66,8 @@ body.cine header,body.cine .panel{display:none}
 body.cine{grid-template-rows:1fr;background:#05080f}
 #snd,#quit{display:none;position:absolute;z-index:8;right:max(12px,env(safe-area-inset-right));top:calc(max(5%,env(safe-area-inset-top)) + 12px);background:rgba(8,16,40,.62);color:#fff;border-color:rgba(255,255,255,.4);min-height:40px}
 #quit{right:auto;left:max(12px,env(safe-area-inset-left))}
-body.cine:not(.vid) #snd,body.cine:not(.vid) #quit{display:block}
+body.cine:not(.vid) #snd,body.cine:not(.vid) #quit{display:block}body.spot:not(.cine) #snd{display:block;top:62px}
+#deck{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none}#deck[hidden]{display:none}body.cockpit #base,body.cockpit .maplibregl-ctrl-top-left,body.spot .maplibregl-ctrl-top-left,body.cockpit .maplibregl-ctrl-bottom-right{display:none}
 /* highlights film: the dark between two shots (with a title at the start) and the caption */
 #veil{position:absolute;inset:0;z-index:4;background:#05080f;color:#fff;opacity:0;pointer-events:none;transition:opacity .35s;display:grid;place-content:center;text-align:center;gap:6px}
 #veil.on{opacity:1}#veil b{font-size:clamp(24px,6vw,40px);line-height:1.15}#veil span{font-size:15px;color:#c6d6f5}
@@ -118,13 +119,13 @@ a.vid{display:inline-block;font:700 13px var(--mono);border:1px solid var(--blue
     <label class="file">Open file…<input type="file" id="file" accept=".json,.gz,application/json,application/gzip"></label>
   </div>
 </header>
-<div id="map"><div id="alert" hidden></div><div id="look" aria-hidden="true"><i id="glow"></i></div><button id="quit" type="button" aria-label="Close the film">✕ Close</button><button id="snd" type="button" aria-pressed="false">🔇 Tap for sound</button><div id="veil" aria-hidden="true"><b></b><span></span></div><div id="vtop" aria-hidden="true"><b></b><span></span></div><div id="vcred" aria-hidden="true">Unofficial · real flight data, recreated in 3D<br>adsb.lol · USGS · EOX Sentinel-2 cloudless · © OpenStreetMap · NOAA · NASA</div><div id="cap" aria-live="polite"><b></b><span></span></div><div class="bar" aria-hidden="true"></div><div class="bar b" aria-hidden="true"></div><section id="card" aria-label="Flight summary" hidden></section><button id="base" title="Switch the ground between satellite photos and the street map">🗺 Map</button><button id="hide" aria-pressed="false" title="Full screen: only the map, Play and the time slider">⤢ Full screen</button></div>
+<div id="map"><canvas id="deck" aria-label="Cockpit instruments, from the recorded flight" hidden></canvas><div id="alert" hidden></div><div id="look" aria-hidden="true"><i id="glow"></i></div><button id="quit" type="button" aria-label="Close the film">✕ Close</button><button id="snd" type="button" aria-pressed="false">🔇 Tap for sound</button><div id="veil" aria-hidden="true"><b></b><span></span></div><div id="vtop" aria-hidden="true"><b></b><span></span></div><div id="vcred" aria-hidden="true">Unofficial · real flight data, recreated in 3D<br>adsb.lol · USGS · EOX Sentinel-2 cloudless · © OpenStreetMap · NOAA · NASA</div><div id="cap" aria-live="polite"><b></b><span></span></div><div class="bar" aria-hidden="true"></div><div class="bar b" aria-hidden="true"></div><section id="card" aria-label="Flight summary" hidden></section><button id="base" title="Switch the ground between satellite photos and the street map">🗺 Map</button><button id="hide" aria-pressed="false" title="Full screen: only the map, Play and the time slider">⤢ Full screen</button></div>
 <section class="panel">
   <div class="ctl">
     <button id="play" disabled>▶ Play</button>
     <input type="range" id="seek" min="0" max="1" step="1" value="0" disabled aria-label="Time">
     <label>Speed <select id="speed" title="Replay speed: 1× is real time"><option>1</option><option>10</option><option>30</option><option selected>60</option><option>120</option><option>300</option></select>×</label>
-    <label>View <select id="view"><option value="chase" selected>Chase</option><option value="side">Side</option><option value="top">Above</option><option value="free">Free</option></select></label>
+    <label>View <select id="view"><option value="chase" selected>Chase</option><option value="side">Side</option><option value="cockpit">Cockpit</option><option value="spot">Spotter</option><option value="top">Above</option><option value="free">Free</option></select></label>
     <button id="voice" aria-pressed="false" title="Spoken alerts (approximate): bank angle past 40°, and height callouts on the final approach. Synthesized voice, typical airliner settings; the 777X's own settings are not public.">🔇 Alerts</button>
     <button id="film" hidden title="A short film of this flight: takeoff, its best moments and the landing. Tap the picture to stop.">✨ Highlights</button>
     <a id="vid" class="vid" hidden title="Download the vertical highlights video of this flight (MP4, about half a minute, no sound)">⬇ Video</a>
@@ -142,6 +143,7 @@ a.vid{display:inline-block;font:700 13px var(--mono);border:1px solid var(--blue
 <script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.24.0/maplibre-gl.min.js"></script>
 <script src="videos.js"></script>
 <script src="sound.js"></script>
+<script src="cockpit.js"></script>
 <script type="module">
 import * as THREE from 'https://cdnjs.cloudflare.com/ajax/libs/three.js/0.187.0/three.module.min.js';
 const $=id=>document.getElementById(id);
@@ -372,16 +374,44 @@ function make777(){
     for(const [a,o] of wings){for(let i=0;i<o.length;i+=3){const d=Math.abs(o[i])-EX;if(d>0)a.array[i+1]=o[i+1]-(1-f)*FX*d*d}a.needsUpdate=true}
     for(const [r,s,w] of roots){r.position.y=w.y-(1-f)*bend(HX);r.rotation.z=s*Math.atan(Math.tan(w.a)-(1-f)*2*FX*(HX-EX))}};
   // ---- landing gear (shown near the ground by the replay): two 6-wheel bogies and a 2-wheel nose gear, tyres on GY
-  const parts=new Map(),gp=(geo,mat,x,y,z,rx=0,rz=0)=>{const q=geo.toNonIndexed();q.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx,0,rz)).setPosition(x,y,z));if(!parts.has(mat))parts.set(mat,[]);parts.get(mat).push(q)};
+  const PIV={'-1':[-5.49,-1.2,.6],1:[5.49,-1.2,.6],0:[0,-1.9,-32.2]},legs={};let leg=0;                 // each leg folds about its own hinge: left, right, nose
+  const gp=(geo,mat,x,y,z,rx=0,rz=0)=>{const q=geo.toNonIndexed(),[a,c,d]=PIV[leg];q.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx,0,rz)).setPosition(x-a,y-c,z-d));const m=legs[leg]??=new Map();if(!m.has(mat))m.set(mat,[]);m.get(mat).push(q)};
   const post=(r,x,y0,z0,x1,y1,z1)=>{const d=V.set(x1-x,y1-y0,z1-z0),l=d.length();gp(new THREE.CylinderGeometry(r,r,l,10),strut,(x+x1)/2,(y0+y1)/2,(z0+z1)/2,Math.atan2(d.z,d.y),-Math.atan2(d.x,Math.hypot(d.y,d.z)))};
   const wheel=(r,w,x,z)=>{const p=[[r*.55,-w/2],[r*.88,-w/2],[r,-w*.3],[r,w*.3],[r*.88,w/2],[r*.55,w/2]].map(([a,c])=>new THREE.Vector2(a,c));gp(new THREE.LatheGeometry(p,20),tyre,x,GY+r,z,0,Math.PI/2);gp(new THREE.CylinderGeometry(r*.56,r*.56,w*.8,14),strut,x,GY+r,z,0,Math.PI/2)};
-  each(s=>{const x=s*5.49,z=.6;
+  each(s=>{const x=s*5.49,z=.6;leg=s;
     post(.24,x,GY+.8,z,x,-.7,z);post(.13,x,-3.6,z,x-s*3.2,-2.1,z);post(.11,x,-3.9,z,x,-.8,z-3);gp(new THREE.BoxGeometry(.3,.32,3.4),strut,x,GY+.72,z);
     for(const dz of[-1.47,0,1.47]){gp(new THREE.CylinderGeometry(.09,.09,1.5,8),strut,x,GY+.66,z+dz,0,Math.PI/2);for(const dx of[-.7,.7])wheel(.66,.5,x+dx,z+dz)}
     gp(new THREE.BoxGeometry(.07,2.7,2),white,x+s*.55,-2.15,z);                                                                      // leg door
-    post(.13,s*.42,GY+.54,-32.4,0,GY+.54,-32.4);wheel(.54,.4,s*.42,-32.4);gp(new THREE.BoxGeometry(.06,.95,2.6),blue,s*.72,-3.2,-31.2)}); // nose wheels and doors
+    leg=0;post(.13,s*.42,GY+.54,-32.4,0,GY+.54,-32.4);wheel(.54,.4,s*.42,-32.4)});                                                  // nose wheels
   post(.16,0,GY+.5,-32.4,0,-2.4,-32.2);post(.09,0,-4.3,-32.4,0,-2.7,-30.4);
-  for(const [mat,l] of parts){const q=new THREE.BufferGeometry();for(const k of['position','normal'])q.setAttribute(k,new THREE.Float32BufferAttribute(l.flatMap(o=>Array.from(o.attributes[k].array)),3));gear.add(new THREE.Mesh(q,mat))}
+  const LG={};for(const k in legs){const G=LG[k]=new THREE.Group();G.name='gear';G.position.set(...PIV[k]);gear.add(G);
+    for(const [mat,l] of legs[k]){const q=new THREE.BufferGeometry();for(const a of['position','normal'])q.setAttribute(a,new THREE.Float32BufferAttribute(l.flatMap(o=>Array.from(o.attributes[a].array)),3));G.add(new THREE.Mesh(q,mat))}}
+  // doors: [group, closed-to-open angle, which]. The belly doors only open while the wheels pass
+  const doors=[],flap1=(x,y,z,geo,dx,dy,a,belly)=>{const G=new THREE.Group();G.name='gear';G.position.set(x,y,z);const m=new THREE.Mesh(geo.translate(dx,dy,0),blue);G.add(m);gear.add(G);doors.push([G,a,belly])};
+  each(s=>{flap1(s*.72,-2.72,-31.2,new THREE.BoxGeometry(.06,.95,2.6),0,-.48,-s*90,false);flap1(s*.12,-3.5,.8,new THREE.BoxGeometry(2.5,.06,4.6),s*1.3,0,-s*86,true)});
+  // k: 1 = down, 0 = up
+  g.userData.setGear=k=>{gear.visible=k>.004;if(!gear.visible)return;const f=k*k*(3-2*k),up=1-f;
+    LG[-1].rotation.z=90*up*DEG;LG[1].rotation.z=-90*up*DEG;LG[0].rotation.x=96*up*DEG;for(const q in LG)LG[q].visible=k>.03;
+    for(const [G,a,belly] of doors){const o=belly?Math.min(1,Math.min(k,1-k)*6):Math.min(1,k*5);G.visible=belly?o>.01:true;G.rotation.z=(belly?a*o:a*(1-o))*DEG}};
+  // ---- flaps, slats and spoilers: panels that slide or tilt out of the wing. Each is a strip of cross-sections, worked out
+  // again when it moves. A cross-section is a ring of [z, height above the wing's chord line]
+  const mv=new THREE.Group(),strips=[];mv.name='gear';mv.position.y=-2.05;g.add(mv);
+  const RING=[...[1,.8,.55,.3,.12,.03,0].map(c=>[c,1]),...[.03,.12,.3,.55,.8,1].map(c=>[c,-1])];
+  const strip=(kind,mat,s,xs,sec)=>{const n=RING.length,m=xs.length+2,geo=new THREE.BufferGeometry(),I=[];geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(n*m*3),3));
+    for(let i=0;i<m-1;i++)for(let j=0;j<n;j++){const a=i*n+j,c=i*n+(j+1)%n;s>0?I.push(a,c,a+n,c,c+n,a+n):I.push(a,a+n,c,c,a+n,c+n)}geo.setIndex(I);
+    const mesh=new THREE.Mesh(geo,mat);mesh.visible=false;mesh.frustumCulled=false;mv.add(mesh);strips.push({kind,mesh,at:-1,fx:-1,set(d,f){const P=geo.attributes.position.array;
+      for(let i=0;i<m;i++){const x=xs[Math.min(xs.length-1,Math.max(0,i-1))],w=wing(x),y0=w.y-(1-f)*bend(x),q=sec(w,d),end=i===0||i===m-1;
+        for(let j=0;j<n;j++){let [z,h]=q[j];if(end){const o=q[n-1-j];z=(z+o[0])/2;h=(h+o[1])/2}const k=(i*n+j)*3;P[k]=s*(x-Math.sin(w.a)*h);P[k+1]=y0+Math.cos(w.a)*h;P[k+2]=z}}
+      geo.attributes.position.needsUpdate=true;geo.computeVertexNormals()}})};
+  const tilt=(z0,h0,a,L)=>L.map(([u,h])=>[z0+u*Math.cos(a)+h*Math.sin(a),h0-u*Math.sin(a)+h*Math.cos(a)]),span=(a,b,n)=>seq(n,f=>lerp(a,b,f)),upper=(w,c)=>w.ch*(w.t*thick(c)+.048*c*(1-c));
+  // flap: slides back out from under the wing, then droops; slat: the leading edge moves forward and down; spoiler: hinged at its front
+  const flapSec=(w,d)=>{const cf=.215*w.ch,out=Math.min(1,d/.45);return tilt(w.le+w.ch*(.765+.165*out),w.ch*(-.006-.02*out-.012*d),36*d*DEG,RING.map(([c,e])=>[c*cf,e*thick(c)*.15*cf]))};
+  const slatSec=(w,d)=>tilt(w.le-.05*w.ch*d,-.03*w.ch*d,-24*d*DEG,RING.map(([c,e])=>{const q=c*(e>0?.13:.07);return[q*w.ch,e>0?upper(w,q)+.02:-w.ch*w.t*thick(q)*(1-c*.3)-.02]}));
+  const spoilSec=(w,d)=>tilt(w.le+.6*w.ch,upper(w,.6)+.02,-(8+52*d)*d*DEG,RING.map(([c,e])=>[c*.138*w.ch,e*.03+.02]));
+  each(s=>{for(const [a,b,n] of[[3.7,10.35,4],[11.45,23.55,7]])strip('flap',grey,s,span(a,b,n),flapSec);for(const [a,b,n] of[[4.2,9.1,4],[11.9,31.6,9]])strip('slat',silver,s,span(a,b,n),slatSec);
+    for(const [a,b] of[[4,7.1],[7.1,10.2],[11.6,14.5],[14.5,17.5],[17.5,20.5],[20.5,23.4]])strip('spoil',grey,s,span(a+.05,b-.05,1),spoilSec)});
+  g.userData.setWing=o=>{for(const q of strips){const d=o[q.kind],on=d>.01;q.mesh.visible=on;if(on&&(Math.abs(d-q.at)>.002||Math.abs(flex-q.fx)>.004)){q.at=d;q.fx=flex;q.set(d,flex)}}};
+  g.userData.wingAt=(x,c)=>{const w=wing(x);return{y:w.y-(1-flex)*bend(x)+upper(w,c)-2.05,z:w.le+c*w.ch}};
   g.rotation.order='YXZ';
   return g;
 }
@@ -416,7 +446,7 @@ function applySun(s){
   const A=SKY[i],B=SKY[i+1],f=Math.max(0,Math.min(1,(el-A[0])/(B[0]-A[0]))),m=(k)=>A[k]+(B[k]-A[k])*f;
   const sky=WX.sky({'sky-color':mixC(A[1],B[1],f),'horizon-color':mixC(A[2],B[2],f),'fog-color':mixC(A[3],B[3],f),
     'sky-horizon-blend':.7,'horizon-fog-blend':.75,'fog-ground-blend':.35});
-  map.setSky(sky);
+  if(inView==='cockpit')try{map.style.setSky({...sky,'fog-ground-blend':1e9},{validate:false})}catch(e){}else map.setSky(sky);     // the map's haze turns solid white this close (see cineFrame)
   city.haze.uHaze.value.set(sky['fog-color']);for(const q of city.mats)q.emissiveIntensity=Math.max(0,Math.min(1,(3-el)/7));
   for(const l of['osm','s2','usgs','bfi'])map.setPaintProperty(l,'raster-brightness-max',m(4)*WX.map);
   map.setPaintProperty('shade','hillshade-illumination-direction',Math.round(az)%360);
@@ -481,6 +511,31 @@ let shadowsOn=true;
 const sunLight=LIGHTS[0][1],SHN=matchMedia('(pointer:coarse)').matches?1024:2048;
 sunLight.castShadow=true;sunLight.shadow.mapSize.set(SHN,SHN);sunLight.shadow.normalBias=.12;sunLight.shadow.bias=-.0002;
 model.traverse(m=>{if(m.isMesh&&!m.userData.noAR){m.castShadow=true;m.receiveShadow=true}});
+// ---- lights, tyre smoke and wing vapour: soft round dots that always face the camera, and a thin veil over the wings.
+// When the lights flash, and how thick the smoke and vapour are, is not recorded: they follow the time, speed and turn
+const dots=(n,blend)=>{const g=new THREE.BufferGeometry();for(const [k,c] of[['position',3],['color',3],['look',3]])g.setAttribute(k,new THREE.BufferAttribute(new Float32Array(n*c),c));   // look: size in m, strength, kind
+  const U={uH:{value:900},uMin:{value:0},uFwd:{value:new THREE.Vector3()},uScale:{value:1},uK:{value:new THREE.Vector4(1,1,1,1)}};
+  const m=new THREE.Points(g,new THREE.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,blending:blend?THREE.AdditiveBlending:THREE.NormalBlending,
+    vertexShader:`attribute vec3 color,look;uniform float uH,uMin,uScale;uniform vec3 uFwd;uniform vec4 uK;varying vec4 vC;void main(){vec4 p=modelViewMatrix*vec4(position,1.);float d=length(p.xyz),k=look.z<.5?uK.x:look.z<1.5?uK.y:look.z<2.5?uK.z:uK.w;
+      if(look.z>2.5&&look.z<3.5){float f=max(0.,dot(normalize(-p.xyz),normalize((viewMatrix*vec4(uFwd,0.)).xyz)));k*=.06+pow(f,7.);}
+      if(uMin>0.)p.xyz*=1.-min(.5,1.1*uScale/d);gl_Position=projectionMatrix*p;float s=look.x*uScale*projectionMatrix[1][1]*uH*.5/max(1.,gl_Position.w);gl_PointSize=clamp(s,uMin,uH*.5);vC=vec4(color,look.y*k*(uMin>0.?1.:min(1.,s/3.)));}`,
+    fragmentShader:`varying vec4 vC;void main(){float r=length(gl_PointCoord-.5)*2.;if(r>1.||vC.a<.004)discard;gl_FragColor=vec4(vC.rgb,vC.a*${blend?'(pow(1.-r,3.)+smoothstep(.22,.08,r))':'pow(1.-r*r,1.5)'});}`}));
+  m.frustumCulled=false;m.userData.noAR=true;m.U=U;m.set=(i,p,c,l)=>{const A=g.attributes;A.position.setXYZ(i,...p);A.color.setXYZ(i,...c);A.look.setXYZ(i,...l)};m.done=()=>{for(const k of['position','color','look'])g.attributes[k].needsUpdate=true};return m};
+const LAMPS=dots(12,true),SMOKE=dots(72,false);model.add(LAMPS);planeScene.add(SMOKE);
+const VEIL=(()=>{const P=[],Q=[],I=[],g=new THREE.BufferGeometry();
+  for(const s of[-1,1]){const o=P.length/3;for(let i=0;i<=14;i++)for(let j=0;j<=10;j++){const x=4+i/14*22,c=.08+j/10*1.05,a=model.userData.wingAt(x,Math.min(1,c));P.push(s*x,a.y+.12+.55*Math.sin(Math.min(1,j/8)*Math.PI),a.z+Math.max(0,c-1)*7);Q.push(i/14,j/10)}
+    for(let i=0;i<14;i++)for(let j=0;j<10;j++){const a=o+i*11+j;I.push(a,a+1,a+11,a+1,a+12,a+11)}}
+  g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(Q,2));g.setIndex(I);
+  const U={uA:{value:0},uT:{value:0},uC:{value:new THREE.Color(1,1,1)}},m=new THREE.Mesh(g,new THREE.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,side:THREE.DoubleSide,vertexShader:'varying vec2 vU;void main(){vU=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:`varying vec2 vU;uniform float uA,uT;uniform vec3 uC;float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
+      void main(){vec2 p=vec2(vU.x*16.,vU.y*3.-uT*7.);float a=smoothstep(0.,.18,vU.y)*(1.-smoothstep(.45,1.,vU.y))*smoothstep(0.,.1,vU.x)*(1.-smoothstep(.6,1.,vU.x))*(.45+.8*n(p)*n(p*2.3+4.));gl_FragColor=vec4(uC,clamp(a*uA,0.,.85));}`}));
+  m.userData.noAR=true;m.U=U;m.visible=false;m.frustumCulled=false;m.renderOrder=5;return m})();model.add(VEIL);
+{const T=model.userData.wingAt,tip=T(31.9,.12),n=(i,p,c,l)=>LAMPS.set(i,p,c,l);
+  n(0,[-32.3,tip.y,tip.z],[1,.06,.05],[2.2,.9,0]);n(1,[32.3,tip.y,tip.z],[.1,1,.3],[2.2,.9,0]);                                       // red left, green right, white tail
+  n(2,[0,-.25,37.2],[1,1,1],[1.8,.7,0]);n(3,[-32.4,tip.y,tip.z+1],[1,1,1],[7,1,1]);n(4,[32.4,tip.y,tip.z+1],[1,1,1],[7,1,1]);n(5,[0,-.1,37.2],[1,1,1],[5,1,1]);   // strobes
+  n(6,[0,1.25,-6],[1,.05,.03],[4.5,1,2]);n(7,[0,-5.75,-3],[1,.05,.03],[4.5,1,2]);                                                       // red beacons
+  for(const [i,s] of[[8,-1],[9,1]]){const r=T(3.9,0);n(i,[s*3.9,r.y,r.z-.3],[1,.97,.88],[8,1,3])}n(10,[-.3,-4.6,-32.7],[1,.97,.88],[6,1,4]);n(11,[.3,-4.6,-32.7],[1,.97,.88],[6,1,4]);LAMPS.done()}   // landing lights, nose gear light
+let lampClock=0;
 // a small sheet laid over the terrain where the shadow falls; drawn before the plane, darkening only
 const GX=8,GZ=14,sheet=new THREE.Mesh(new THREE.PlaneGeometry(1,1,GX,GZ),
   new THREE.ShadowMaterial({color:0x0a1020,opacity:.5,depthTest:false,depthWrite:false,side:THREE.DoubleSide,transparent:false,
@@ -669,10 +724,13 @@ function offset(ll,brg,dist){const R=6371008.8,d=dist/R,b=brg*DEG,la=ll[1]*DEG,l
   const la2=Math.asin(Math.sin(la)*Math.cos(d)+Math.cos(la)*Math.sin(d)*Math.cos(b));
   return [(lo+Math.atan2(Math.sin(b)*Math.sin(d)*Math.cos(la),Math.cos(d)-Math.sin(la)*Math.sin(la2)))/DEG,la2/DEG]}
 function aim(s,ll,alt){
+  setInside(film||cine?'':$('view').value);
   if(film){film.aim(s,ll,alt);return}
   if(cine)return;                                               // the arrival scene moves the camera itself
   const v=$('view').value,trk=s.trk||0;let from,fa;
   if(v==='free')return;
+  if(v==='cockpit'){aimCockpit(s,ll,alt);return}
+  if(v==='spot'&&aimSpot(s,ll,alt))return;
   if(v==='top'){map.jumpTo({center:ll,zoom:11.5,pitch:0,bearing:0});return}
   // follow camera: orbits the plane at cam.ang degrees from its nose, cam.elev degrees up, cam.dist metres away
   const d=cam.dist*Math.cos(cam.elev*DEG);
@@ -682,18 +740,72 @@ function aim(s,ll,alt){
 }
 const cam={ang:180,elev:12,dist:270};
 const follow=()=>['chase','side'].includes($('view').value);
-function handlers(){const on=!follow();['dragPan','dragRotate','scrollZoom','touchZoomRotate','doubleClickZoom','keyboard'].forEach(h=>map[h][on?'enable':'disable']())}
+// ---- cockpit and spotter. Both need a camera that can look up, tilt and zoom like a lens; plain views get the map's own back
+let inView='',look=[0,0],deck=null,spot=null;
+function setInside(v){
+  v=v==='cockpit'||v==='spot'?v:'';if(v===inView)return;const was=inView;inView=v;
+  map.setMaxPitch(v?120:85);sunAt=-1e9;model.visible=true;trackScene.visible=!v;$('deck').hidden=v!=='cockpit';document.body.classList.toggle('spot',v==='spot');document.body.classList.toggle('cockpit',v==='cockpit');
+  if(!v){map.setVerticalFieldOfView(36.87);map.jumpTo({roll:0,padding:{left:0,right:0,top:0,bottom:0}})}
+  if(was==='spot'){clearView();spot=null;if(!film&&!cine)sndStop()}
+  if(v==='cockpit'){model.visible=false;look=[0,0];deck??=cockpit($('deck'))}
+}
+const PLACES=[['KBFI',47.53,-122.302],['KPAE',47.907,-122.282],['KMWH',47.208,-119.32],['KRNT',47.493,-122.216],['KSEA',47.449,-122.309],['KNYL',32.65,-114.61],['KAMA',35.219,-101.706]];
+// near high ground the map must first see the terrain from above, or it draws it at sea level (as in setShot)
+const settle={busy:false,done:new Set()};
+function settling(p,h){
+  if(settle.busy)return true;const k=p.map(v=>v.toFixed(1)).join();if(settle.done.has(k)||h<150||h>6000)return false;
+  settle.done.add(k);const view=inView;settle.busy=true;
+  demAt(...p).then(async f=>{const ok=()=>f==null||f<150||h-f>1500||Math.abs((elevAt(p)??1e9)-f)<150,go=()=>inView===view&&!film&&!cine;
+    if(!ok()&&go()){map.jumpTo({center:p,zoom:13,pitch:0,bearing:0,roll:0,elevation:0,padding:{left:0,right:0,top:0,bottom:0}});const t0=performance.now();while(go()&&!ok()&&performance.now()-t0<5000)await wait(100)}
+  }).finally(()=>{settle.busy=false;if(inView===view&&pts.length&&!film&&!cine)setT(t)});return true;
+}
+function aimCockpit(s,ll,alt){
+  drawDeck(s,alt);if(settling(ll,alt))return;
+  const c=map.getContainer(),w=c.clientWidth,h=c.clientHeight,ph=h*panelShare(w,h),yaw=(sm.trk+look[0])*DEG,pit=sm.pitch+(look[1]-1)*DEG;
+  const eye=new THREE.Vector3(-.5,-.95,-35).applyEuler(model.rotation),cl=Math.cos(ll[1]*DEG),at=(x,z)=>[ll[0]+x/(111320*cl),ll[1]-z/111320],D=400,H=Math.cos(pit)*D;
+  map.setVerticalFieldOfView(w<h?64:52);
+  try{map.jumpTo({...map.calculateCameraOptionsFromTo(at(eye.x,eye.z),alt+eye.y,at(eye.x+Math.sin(yaw)*H,eye.z-Math.cos(yaw)*H),alt+eye.y+Math.sin(pit)*D),roll:-sm.bank/DEG*Math.cos(look[0]*DEG),padding:{left:0,right:0,top:0,bottom:ph*.85}})}catch(e){}
+}
+function drawDeck(s,alt){
+  const w=airAt(t),range=(s.alt||0)<12000?20:80,R1=60*range*1.3/60,cl=Math.cos(s.lat*DEG),h=sm.trk*DEG,rel=p=>{const x=(p.lon-s.lon)*60*cl,y=(p.lat-s.lat)*60;return[x*Math.cos(h)-y*Math.sin(h),x*Math.sin(h)+y*Math.cos(h)]};
+  const walk=d=>{const o=[[0,0]];let last=0;for(let i=d>0?s.i+1:s.i;i>=0&&i<pts.length&&o.length<260;i+=d){if(Math.abs(pts[i].t-last)<4)continue;last=pts[i].t;const q=rel(pts[i]);if(Math.hypot(...q)>R1*1.6)break;o.push(q)}return o};
+  const tas=w?(s.gs||0)+w[2]*Math.cos((w[1]-(s.trk||0))*DEG):0,e=elevAt([s.lon,s.lat]),agl=s.gnd?0:e==null?null:(alt-GEAR-e)/FT;
+  deck.draw({ias:iasOf(s,t),iasEst:s.ias==null,alt:s.gnd||(s.alt||0)<18000?Math.max(0,(alt-GEAR)/FT):s.alt,vs:s.gnd?0:s.vr||0,pitch:sm.pitch/DEG,bank:-sm.bank/DEG,hdg:sm.trk,gs:s.gs||0,tas:w&&!s.gnd?tas:0,mach:w&&!s.gnd&&w[3]>50?w[4]*tas/w[3]:0,wind:w&&!s.gnd?[w[1],w[2]]:null,agl:agl!=null&&agl<2500?Math.max(0,agl):null,range,
+    past:walk(-1),next:walk(1),places:PLACES.map(p=>[...rel({lat:p[1],lon:p[2]}),p[0]]).filter(p=>Math.hypot(p[0],p[1])<R1),clock:hms(t),gear:sm.gear,flap:sm.flap,spoil:sm.spoil,g:s.gnd?1:s.eg},look);
+}
+// spotter: somebody standing at the fence for the takeoff, each low pass and the landing, following the plane with a zoom lens
+const spotTimes=()=>EVENTS.filter(e=>['takeoff','low','landing'].includes(e.k)).map(e=>({k:e.k,t:e.k==='landing'?MV.td:e.t}));
+const spotNear=()=>spotTimes().reduce((m,e)=>!m||Math.abs(e.t-t)<Math.abs(m.t-t)?e:m,null);
+function aimSpot(s,ll,alt){
+  const e=spotNear();if(!e)return false;
+  if(!spot||spot.t!==e.t){const q=stateAt(e.t),here=[q.lon,q.lat],sun=sunPos(e.t,q.lat,q.lon),sd=Math.cos((sun.az-(q.trk||0)-90)*DEG)>0?1:-1,at=offset(offset(here,q.trk||0,e.k==='takeoff'?420:e.k==='landing'?160:60),(q.trk||0)+90*sd,e.k==='low'?320:165);
+    spot={t:e.t,k:e.k,at,floor:null};const me=spot;demAt(...here).then(f=>{if(f==null)return;me.floor=f;if(spot===me&&!playing)setT(t)});
+    if(e.k!=='low')clearView(Array.from({length:14},(_,i)=>{const p=stateAt(e.t-14+i*2);return[at,q.h-GEAR+3,[p.lon,p.lat],p.h]}))}
+  const km=Math.hypot((ll[0]-spot.at[0])*Math.cos(ll[1]*DEG),ll[1]-spot.at[1])*111.195;if(km>28)return false;                        // too far away to see: the ordinary follow camera
+  if(settling(spot.at,stateAt(spot.t).h))return true;
+  const g=elevAt(spot.at),y=(g!=null&&(spot.floor==null||Math.abs(g-spot.floor)<60)?g:spot.floor??stateAt(spot.t).h-GEAR)+2.4,d=spot.d=Math.hypot(km*1000,alt-y),phone=map.getContainer().clientWidth<map.getContainer().clientHeight;
+  map.setVerticalFieldOfView(Math.max(7,Math.min(phone?58:46,2*Math.atan((phone?95:62)/d)/DEG)));
+  try{map.jumpTo({...map.calculateCameraOptionsFromTo(spot.at,y,ll,alt),roll:0,padding:{left:0,right:0,top:0,bottom:0}})}catch(x){}
+  return true;
+}
+const spotScale=()=>Math.max(1,(spot?.d||0)/2600);                                                                               // far away, a little larger than life
+function toSpot(){                                                                                                               // go to the next moment worth standing there for
+  const L=spotTimes();if(!L.length){const a=$('alert');a.textContent='NO TAKEOFF, LOW PASS OR LANDING RECORDED';a.hidden=false;clearTimeout(alertTimer);alertTimer=setTimeout(()=>a.hidden=true,3500);$('view').value='chase';$('view').onchange();return}
+  $('speed').value='1';if(!L.some(e=>t>e.t-30&&t<e.t+25))setT((L.find(e=>e.t>t)||L[0]).t-15);
+}
+function handlers(){const on=!follow()&&!['cockpit','spot'].includes($('view').value);['dragPan','dragRotate','scrollZoom','touchZoomRotate','doubleClickZoom','keyboard'].forEach(h=>map[h][on?'enable':'disable']())}
 $('view').onchange=()=>{endArrive();const v=$('view').value;
   if(v==='chase')Object.assign(cam,{ang:180,elev:12,dist:270});
   if(v==='side')Object.assign(cam,{ang:-90,elev:4,dist:420});
-  handlers();if(pts.length)setT(t)};
+  handlers();if(pts.length){setT(t);if(v==='spot')toSpot();if(v==='cockpit'&&Number($('speed').value)>10)$('speed').value='10'}};
 handlers();
 // in the follow views, drag to swing around the plane, up/down to look from higher or lower, pinch or scroll to zoom
 {const el=map.getCanvasContainer(),ptrs=new Map();let pinch=0;
   const redraw=()=>{if(pts.length)setT(t)};
-  el.addEventListener('pointerdown',e=>{if(!follow())return;ptrs.set(e.pointerId,[e.clientX,e.clientY]);el.setPointerCapture(e.pointerId);pinch=0});
-  el.addEventListener('pointermove',e=>{if(!follow()||!ptrs.has(e.pointerId))return;
+  el.addEventListener('pointerdown',e=>{if(!follow()&&inView!=='cockpit')return;ptrs.set(e.pointerId,[e.clientX,e.clientY]);el.setPointerCapture(e.pointerId);pinch=0});
+  el.addEventListener('pointermove',e=>{if(!(follow()||inView==='cockpit')||!ptrs.has(e.pointerId))return;
     const [x,y]=ptrs.get(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+    if(inView==='cockpit'){look=[Math.max(-75,Math.min(75,look[0]-(e.clientX-x)*.16)),Math.max(-14,Math.min(25,look[1]+(e.clientY-y)*.12))];redraw();return}
     if(ptrs.size===1){cam.ang=(cam.ang-(e.clientX-x)*.4)%360;cam.elev=Math.max(-8,Math.min(75,cam.elev+(e.clientY-y)*.25))}
     else if(ptrs.size===2){const [a,b]=[...ptrs.values()],dd=Math.hypot(a[0]-b[0],a[1]-b[1]);
       if(pinch)cam.dist=Math.max(90,Math.min(6000,cam.dist*pinch/dd));pinch=dd}
@@ -804,7 +916,7 @@ function estBank(pts){
 async function useLeg(i){
   endArrive();
   sunAt=-1e9;pts=legs[i];estBank(pts);approach();pause();await ready;const mine=pts;await heights(pts);if(pts!==mine)return;   // another flight was picked meanwhile
-  buildTrack();
+  findMoves();findEvents();buildTrack();
   const b=new maplibregl.LngLatBounds();pts.forEach(p=>b.extend([p.lon,p.lat]));
   if($('view').value==='free'||$('view').value==='top')map.fitBounds(b,{padding:40,pitch:50,duration:0});
   const s=$('seek');s.min=pts[0].t;s.max=pts.at(-1).t;s.disabled=false;$('play').disabled=false;
@@ -821,7 +933,7 @@ async function useLeg(i){
   if(c.length===3&&c.every(Number.isFinite)){Object.assign(cam,{ang:c[0],elev:c[1],dist:c[2]});setT(t)}
   if($('view').value==='free'&&mv.length===5&&mv.every(Number.isFinite))
     map.jumpTo({center:[mv[0],mv[1]],zoom:mv[2],bearing:mv[3],pitch:mv[4]});
-  findEvents();drawProfile();$('arr').hidden=!canArrive();$('film').hidden=!filmShots().length;
+  drawProfile();$('arr').hidden=!canArrive();$('film').hidden=!filmShots().length;
   if(q.get('highlights')&&filmShots().length)playFilm();else if(q.get('arrive')&&canArrive())arrive();
   atcInfo();
   $('to2d').href='replay.html'+location.search;
@@ -1191,7 +1303,7 @@ map.on('idle',()=>{if(playing||cine||film||!planeAt||!pts.length)return;const s=
 let lastI=-1,sm=null,easeDt=0;
 function setT(tt){
   t=Math.max(pts[0].t,Math.min(pts.at(-1).t,tt));
-  const s=stateAt(t),ll=[s.lon,s.lat];
+  const s=stateAt(t),ll=[s.lon,s.lat];if(t>=MV.td)s.gnd=true;          // heights come in 25 ft steps: no bouncing once the wheels are down
   // attitude: nose up/down from climb rate; bank from the broadcast roll, else the estimate (estBank)
   const v=Math.max(30,(s.gs||0)*0.5144);
   let bank=s.gnd?0:-(s.roll??s.eb??0)*DEG;
@@ -1208,32 +1320,74 @@ function setT(tt){
   sm.fold=lerp(sm.fold,s.gnd&&(s.gs||0)<50?1:0,fk);sm.flex=lerp(sm.flex,s.gnd?0:1,fk);
   for(const h of model.userData.tips)h.rotation.z=h.userData.side*80*sm.fold*DEG;
   model.userData.setFlex(sm.flex<.004?0:sm.flex>.996?1:sm.flex);
-  // gear: down on the ground, for the first ~20 s after liftoff, and below ~2000 ft on the final approach
-  // (a takeoff counts only if the plane was seen on the ground just before; must be true/false: three.js
-  // hides an object only when visible === false, and APP is null on a flight with no landing)
-  const iA=pts.findIndex(p=>!p.gnd),lift=iA>0&&pts[iA-1].gnd?pts[iA].t:Infinity;
-  model.userData.gear.visible=!!(s.gnd||(t>=lift&&t<lift+20)||(APP&&t>APP.top&&(s.alt||0)-APP.alt<2000));
+  movePlane(s,fk);
   let alt=s.h;                                                  // see heights()
   if(s.gnd||alt<4000){const e=elevAt(ll);   // the map says 0 until its terrain has loaded: use it only if it fits
     if(e!=null)alt=!s.gnd?Math.max(alt,e+GEAR):Math.abs(e+GEAR-s.h)<60?e+GEAR:alt}   // never below the ground
-  planeAt={ll,alt};placeCity(ll,alt);
+  planeAt={ll,alt};placeCity(ll,alt);effects(s,ll,alt);
   aim(s,ll,alt);
   // far out, draw the plane bigger than life so it stays visible (about 60 px long)
   const mpp=40075016.686*Math.cos(s.lat*DEG)/(512*2**map.getZoom());
-  model.scale.setScalar(Math.max(1,mpp*60/77));
+  model.scale.setScalar(inView==='cockpit'?1:inView==='spot'?spotScale():Math.max(1,mpp*60/77));
   if(trackLine&&s.i!==lastI){lastI=s.i;trackLine.geometry.setDrawRange(0,s.i+1);curtain.geometry.setDrawRange(0,6*s.i)}
   map.triggerRepaint();
   $('seek').value=t;readout(s);drawCursor();applySun(s);
 }
+// ---- the parts that move. Their positions are not recorded: they are worked out from the plane's speed, height and time
+let MV={up:Infinity,fold:Infinity,out:Infinity,td:Infinity};
+function findMoves(){
+  const iA=pts.findIndex(p=>!p.gnd),up=iA>0&&pts[iA-1].gnd?pts[iA].t:Infinity;MV={up,fold:Infinity,out:Infinity,td:Infinity};
+  if(up<Infinity){const f=pts.filter(q=>!q.gnd&&q.t<up+60),low=Math.min(...f.map(q=>q.alt));MV.fold=(f.slice(f.findIndex(q=>q.alt===low)).find(q=>q.alt>low+100)?.t??up+8)+2}   // gear up once it climbs
+  if(APP){MV.out=(pts.find(p=>p.t>APP.top&&!p.gnd&&(p.alt||0)-APP.alt<2000)?.t??APP.top)-6;
+    // touchdown: when the drawn wheels reach the ground, between the last position in the air and the first on the ground
+    const g=pts.find(p=>p.t>=APP.td)?.h??0;MV.td=APP.td;for(let q=APP.td-25;q<APP.td;q+=.1)if(stateAt(q).h<=g+.4){MV.td=q;break}}
+}
+// indicated airspeed in knots: broadcast, or ground speed with the model wind taken out, at that height's air density
+function iasOf(s,tt){if(s.ias!=null)return s.ias;const w=airAt(tt),h=Math.max(0,(s.alt||0)*FT),tas=(s.gs||0)+(w?w[2]*Math.cos((w[1]-(s.trk||0))*DEG):0);return Math.max(0,tas*Math.sqrt(Math.max(.05,1-2.2558e-5*h)**4.256))}
+const c01=v=>Math.max(0,Math.min(1,v));
+function movePlane(s,k){
+  const gear=t<MV.fold?(MV.up<Infinity||s.gnd?1:0):t<MV.out?0:c01((t-MV.out)/11),fold=t>=MV.fold&&t<MV.fold+9?1-(t-MV.fold)/9:null;
+  let flap=0;if(!s.gnd&&(s.alt||0)<20000)flap=c01((228-iasOf(s,t))/68);                                 // out below about 230 knots, full near 160
+  if(t<MV.up+240&&MV.up<Infinity)flap=t<MV.up?.45:Math.min(flap,.45);                                     // takeoff setting
+  if(t>MV.td-60)flap=t<MV.td+45?1:0;
+  const air=!s.gnd||t<MV.td+30,spoil=t>MV.td+.4&&t<MV.td+40&&(s.gs||0)>30?1:0;
+  if(k===1||sm.flap==null)Object.assign(sm,{flap,spoil});else{sm.flap+=(flap-sm.flap)*(1-(1-k)**.35);sm.spoil+=(spoil-sm.spoil)*k}
+  sm.gear=s.gnd&&t<MV.fold?1:s.gnd&&t>MV.out?1:fold??gear;
+  model.userData.setGear(sm.gear);model.userData.setWing({flap:sm.flap,slat:Math.min(1,sm.flap*2.4),spoil:sm.spoil});
+}
+const wheelSpots=[[-5.49,-7.2,.6],[5.49,-7.2,.6]];
+function effects(s,ll,alt){
+  lampClock+=easeDt;const c=lampClock,cv=map.getCanvas(),k=model.scale.x,dark=1-c01((sunEl+4)/14),low=(s.alt||0)<10500,lit=.25+.75*dark,dpr=cv.width/Math.max(1,cv.clientWidth);
+  const q=c%1.2,flash=q<.05||(q>.12&&q<.17)?1:0,b=c%1.05<.13?1:0,on=!(cine&&!film)||0;                       // engines off at the stand: no beacon, strobes or landing lights
+  const U=LAMPS.U;U.uH.value=cv.height;U.uMin.value=2.2*dpr;U.uScale.value=k;U.uK.value.set(.35+.65*dark,flash*on*(s.gnd&&(s.gs||0)<35?0:1)*(.55+.45*dark),b*on*(.6+.4*dark),low&&on?.5+.5*dark:0);
+  U.uFwd.value.set(0,0,-1).applyEuler(model.rotation);
+  const A=LAMPS.geometry.attributes,y=model.userData.wingAt(31.9,.12).y;for(const i of[0,1,3,4])A.position.setY(i,y);const n=low&&sm.gear>.97&&on?.5+.5*dark:0;for(const i of[10,11])A.look.setY(i,U.uK.value.w>0?1:0),A.look.setZ(i,n?3:9);if(!n)for(const i of[10,11])A.look.setY(i,0);LAMPS.done();
+  // vapour over the wings when the turn pulls 1.5 G or more
+  const g=!s.gnd?s.eg||1:1;sm.veil=easeDt>0&&sm.veil!=null?sm.veil+(c01((g-1.4)/.7)-sm.veil)*(1-Math.exp(-easeDt/.4)):c01((g-1.4)/.7);VEIL.visible=sm.veil>.02;
+  if(VEIL.visible){VEIL.U.uA.value=sm.veil*1.25;VEIL.U.uT.value=c;const l=.35+.65*c01((sunEl+6)/14);VEIL.U.uC.value.setRGB(l,l,l*1.02)}
+  // smoke where the tyres touched: it stays there, grows, thins out and drifts with the wind
+  const T=t-MV.td;SMOKE.visible=T>0&&T<7;if(SMOKE.visible){SMOKE.U.uH.value=cv.height;const e=(lampSeed,i)=>{const v=Math.sin(i*127.1+lampSeed*311.7)*43758.5;return v-Math.floor(v)},w=airAt(t),wv=w?w[2]*.25:0,wd=w?w[1]*DEG:0,lum=.3+.62*c01((sunEl+5)/16);
+    const p0=stateAt(MV.td),cl=Math.cos(ll[1]*DEG);
+    for(let i=0;i<72;i++){const d0=(i>>1)/36,born=d0*.75,age=T-born,sd=i%2,q=stateAt(MV.td+born),h=(q.trk||p0.trk||0)*DEG,wh=wheelSpots[sd],sz=1.2+Math.sqrt(Math.max(0,age))*3.6+e(1,i)*1.5;
+      const ox=wh[0]+(e(2,i)-.5)*2,oz=wh[2]+(e(3,i)-.5)*4-Math.min(1,Math.max(0,age))*3,X=(q.lon-ll[0])*111320*cl+ox*Math.cos(h)-oz*Math.sin(h)-Math.sin(wd)*wv*Math.max(0,age),Z=-(q.lat-ll[1])*111320+ox*Math.sin(h)+oz*Math.cos(h)+Math.cos(wd)*wv*Math.max(0,age);
+      SMOKE.set(i,[X,-GEAR+sz*.32+Math.max(0,age)*.35*e(4,i),Z],[lum,lum,lum*1.01],[sz,age<=0?0:.5*Math.min(1,age*8)*Math.max(0,1-age/(3.2+e(5,i)*2))**1.4*(1-d0*.6),0])}SMOKE.done()}
+}
+
 function frame(now){
   if(!playing)return;
   const dt=Math.min(.25,(now-lastFrame)/1000);lastFrame=now;
-  const was=t;easeDt=dt;setT(t+dt*Number($('speed').value));easeDt=0;alerts(was,t);
+  const was=t;easeDt=dt;setT(t+dt*Number($('speed').value));easeDt=0;alerts(was,t);if(inView==='spot')spotStep(was);
   if(t>=pts.at(-1).t){pause();if(canArrive())arrive();return}
   requestAnimationFrame(frame);
 }
-function play(){if(!pts.length)return;endArrive();if(t>=pts.at(-1).t)setT(pts[0].t);playing=true;lastFrame=performance.now();$('play').textContent='❚❚ Pause';requestAnimationFrame(frame)}
-function pause(){playing=false;$('play').textContent='▶ Play'}
+function spotStep(was){
+  const next=spotTimes().find(e=>e.t>t&&spot&&e.t>spot.t+5);
+  if(spot&&next&&t>spot.t+45&&next.t-t>60){setT(next.t-20);return}
+  if(!sndLive())return;const s=stateAt(t);if(Number($('speed').value)>10||!spot||spot.d>9000){snd.jet.quiet();return}
+  snd.jet.set(nearSound({takeoff:'takeoff',landing:'landing',low:'low'}[spot.k],s,spot.at,t,MV.td));if(was<MV.td&&t>=MV.td)snd.jet.hit('touch');
+}
+function play(){if(!pts.length)return;endArrive();if($('view').value==='spot')sndStart();if(t>=pts.at(-1).t)setT(pts[0].t);playing=true;lastFrame=performance.now();$('play').textContent='❚❚ Pause';requestAnimationFrame(frame)}
+function pause(){playing=false;if(inView==='spot')sndStop();$('play').textContent='▶ Play'}
 $('play').onclick=()=>playing?pause():play();
 $('seek').oninput=e=>{endArrive();setT(Number(e.target.value))};
 document.addEventListener('keydown',e=>{if(e.code==='Space'&&pts.length&&e.target.tagName!=='SELECT'&&e.target.tagName!=='INPUT'){e.preventDefault();playing?pause():play()}});
@@ -1586,7 +1740,7 @@ function filmShots(){
     for(let i=0;i<25;i++)for(const o of[0,-60,60]){const q=same[Math.floor((i+.5)/25*same.length)],m=q.t+o,a=Math.max(pts[0].t,m-60),b=Math.min(pts.at(-1).t,m+60);
       const bad=[0,.25,.5,.75,1].reduce((k,f)=>k+fog(a+(b-a)*f)*2,0)+Math.abs(i-12)*.06+Math.abs(o)*.005+(unbroken(a,b,75)?0:99);if(!best||bad<best.bad)best={bad,q,m,a,b}}
     mk({t:best.m},best.a,best.b,8,{cam:[[230,9,230],[290,4,200]],title:top.alt>25000?'Cruising':'At the top',sub:[n(Math.max(...pts.filter(q=>q.t>=best.a&&q.t<=best.b).map(q=>q.alt||0),best.q.alt-300))+' ft',clock(best.m)]})}
-  if(down)mk(down,down.t-9,down.t+8,10,{fix:[230,110],title:'Landing',sub:[name(down),at(down)]});
+  if(down)mk({...down,t:MV.td<Infinity?MV.td:down.t},Math.min(MV.td,down.t)-9,Math.min(MV.td,down.t)+8,10,{fix:[230,110],title:'Landing',sub:[name(down),at(down)]});
   return out.length>1?out.sort((a,b)=>a.a-b.a):[];
 }
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -1604,15 +1758,20 @@ function sndStart(tap){
   sndLabel();
 }
 const sndLive=()=>snd.on&&snd.ctx?.state==='running'&&!document.hidden;
-function sndStop(){snd.jet?.quiet();snd.mus?.stop();clearTimeout(snd.off);snd.off=setTimeout(()=>{if(!film&&!cine){snd.ctx?.suspend();try{if(navigator.audioSession)navigator.audioSession.type='auto'}catch(e){}}},900)}
+function sndStop(){snd.jet?.quiet();snd.mus?.stop();clearTimeout(snd.off);snd.off=setTimeout(()=>{if(!film&&!cine&&!(playing&&inView==='spot')){snd.ctx?.suspend();try{if(navigator.audioSession)navigator.audioSession.type='auto'}catch(e){}}},900)}
 $('snd').onclick=()=>{const live=snd.ctx?.state==='running';snd.on=!(snd.on&&live);localStorage.setItem('filmSound',snd.on?'on':'off');if(snd.on)sndStart(true);else{snd.jet?.quiet();snd.mus?.stop()}sndLabel()};
-document.addEventListener('visibilitychange',()=>{if(document.hidden)snd.ctx?.suspend();else if(film||cine)sndStart()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)snd.ctx?.suspend();else if(film||cine||playing&&inView==='spot')sndStart()});
 // what a film scene sounds like at its moment u (0..1), from where the plane really is and how fast it comes closer
 function shotSound(sh,u,spot){
   const T=sh.a+(sh.b-sh.a)*u,s=stateAt(T),v=(s.gs||0)*.5144,kind={'Takeoff':'takeoff','Landing':'landing','Steep descent':'dive','Steep climb':'climb','Steep turn':'turn','Top G':'turn','Full circle':'circle','Low pass':'low'}[sh.title]||'cruise';
   if(!sh.fix)return jetScene({kind,v,u,far:220,side:Math.sin(u*2.4)*.4});
+  return nearSound(kind,s,spot,T,MV.td,u);
+}
+// heard from a fixed spot: how loud, from which side, and higher or lower as it comes or goes
+function nearSound(kind,s,spot,T,td,u=.5){
+  const v=(s.gs||0)*.5144;
   const xy=q=>[(q.lon-spot[0])*111320*Math.cos(spot[1]*DEG),(q.lat-spot[1])*111320],P=xy(s),d=Math.hypot(...P),h=(s.trk||0)*DEG,along=-(P[0]*Math.sin(h)+P[1]*Math.cos(h))/Math.max(1,d);
-  return jetScene({kind,v,u,far:Math.hypot(d,60),closing:v*along,side:-along*.9,td:T-sh.t});
+  return jetScene({kind:kind==='low'?'takeoff':kind,v,u,far:Math.hypot(d,60,Math.max(0,s.h-(elevAt(spot)??s.h)-GEAR)),closing:v*along,side:-along*.9,td:T-td});
 }
 // goes to the start of a shot and gives the ground between min and max milliseconds to load
 async function setShot(me,sh,[min,max]){
@@ -1649,7 +1808,7 @@ async function playFilm(){
       if(gone())return done();
       const dt=Math.min(.12,Math.max(0,(now-last)/1000));last=now;const u=me.u=Math.min(1,me.u+dt/sh.len);
       const was=t;easeDt=dt;setT(sh.a+(sh.b-sh.a)*u);easeDt=0;alerts(was,t);
-      if(sndLive()){snd.mus.level(jetLevel(shots,i,u));if((1-u)*sh.len<.4)snd.jet.quiet();else snd.jet.set(shotSound(sh,u,me.spot));if(sh.title==='Landing'&&was<sh.t&&t>=sh.t)snd.jet.hit('touch')}
+      if(sndLive()){snd.mus.level(jetLevel(shots,i,u));if((1-u)*sh.len<.4)snd.jet.quiet();else snd.jet.set(shotSound(sh,u,me.spot));if(sh.title==='Landing'&&was<MV.td&&t>=MV.td)snd.jet.hit('touch')}
       if((1-u)*sh.len<.35)veil.classList.add('on');
       u<1?requestAnimationFrame(step):done()};requestAnimationFrame(step)});
     if(gone())return;

@@ -62,6 +62,15 @@ NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data 
   (`&arrive=1` in a link). Position, times and numbers are from the recording; stairs and door are an illustration.
 - `badge.svg` was redrawn from a photo of a Boeing flight-test badge. This is an unofficial flight tracker.
 
+## Cockpit, spotter and moving parts
+- **Cockpit** (`cockpit.js`): looks out from the flight deck, drag to look around. The screens are drawn in the style of a 777X flight deck,
+  not copied from one. Speed is an estimate unless broadcast; below 18,000 ft the height is the drawn one, matched to the runway, so it can
+  differ from the broadcast height in the readout. There are no engine readings, because they are not in the data.
+- **Spotter:** stands beside the runway (or under a low pass) and follows the plane with a zoom lens, at 1x and with sound, going from one
+  takeoff, low pass or landing to the next.
+- **Moving parts:** flaps, slats, spoilers, gear, lights, tyre smoke and vapour are not in the data. They are worked out from the plane's speed,
+  height, turn and time (`movePlane`, `effects`), so they show what is typical, not what the crew did.
+
 ## Highlights film and vertical video
 **✨ Highlights** in the 3D replay plays a film of about 30 to 70 seconds: takeoff, up to five of the flight's marked moments, landing,
 then the arrival scene. `&highlights=1` in a link starts it. Buildings standing between the camera and the plane are left out of
