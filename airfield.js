@@ -70,7 +70,7 @@ async function tile(base,z,x,y,signal){
   // the photo is from a dry summer; for the wet months, turn the yellow-brown grass green
   const wet=dry?api.green:0;
   if(wet>0){const I=g.getImageData(0,0,S,S),D=I.data;for(let i=0;i<D.length;i+=4){const r=D[i],e=D[i+1],b=D[i+2],w=wet*Math.min(1,Math.max(0,(Math.min(r,e)-b-16)/18))*Math.min(1,Math.max(0,(e-b)/Math.max(1,r-b)-.42)/.16);
-      if(w>0){const l=r*.35+e*.5+b*.15;D[i]=r+(l*.62-r)*w*.85;D[i+1]=e+(l*.88-e)*w*.85;D[i+2]=b+(l*.42-b)*w*.85}}g.putImageData(I,0,0)}
+      if(w>0){const l=r*.35+e*.5+b*.15;D[i]=r+(l*.66-r)*w*.8;D[i+1]=e+(l*.83-e)*w*.8;D[i+2]=b+(l*.47-b)*w*.8}}g.putImageData(I,0,0)}
   if(z<16)return createImageBitmap(c);
   const n=2**z*S,px=m*n,ox=a[0]*n-x*S,oy=a[1]*n-y*S,cx=(S/2-ox)/px,cy=(S/2-oy)/px,cu=cx*U[0]+cy*U[1],cv=-cx*U[1]+cy*U[0],far=S*.71/px+1;
   if(cu>box[0]-far&&cu<box[1]+far&&cv>box[2]-far&&cv<box[3]+far){

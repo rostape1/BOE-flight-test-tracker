@@ -66,7 +66,7 @@ body.cine header,body.cine .panel{display:none}
 body.cine{grid-template-rows:1fr;background:#05080f}
 #snd,#quit{display:none;position:absolute;z-index:8;right:max(12px,env(safe-area-inset-right));top:calc(max(5%,env(safe-area-inset-top)) + 12px);background:rgba(8,16,40,.62);color:#fff;border-color:rgba(255,255,255,.4);min-height:40px}
 #quit{right:auto;left:max(12px,env(safe-area-inset-left))}
-body.cine:not(.vid) #snd,body.cine:not(.vid) #quit{display:block}body.spot:not(.cine) #snd{display:block;top:62px}
+body.cine:not(.vid) #snd,body.cine:not(.vid) #quit{display:block}body.spot:not(.cine) #snd,body.cockpit:not(.cine) #snd,body.seat:not(.cine) #snd{display:block;top:62px}
 #deck{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none}#deck[hidden]{display:none}
 /* the cabin wall round the window */
 #pane{display:none;position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden}body.seat #pane{display:block}
@@ -791,7 +791,7 @@ function setInside(v){
   v=['cockpit','spot','seat'].includes(v)?v:'';if(v===inView)return;const was=inView;inView=v;
   map.setMaxPitch(v||film?120:85);sunAt=-1e9;model.visible=true;trackScene.visible=!v;$('deck').hidden=v!=='cockpit';document.body.classList.toggle('spot',v==='spot');document.body.classList.toggle('cockpit',v==='cockpit');document.body.classList.toggle('seat',v==='seat');
   if(!v){map.setVerticalFieldOfView(36.87);map.jumpTo({roll:0,padding:{left:0,right:0,top:0,bottom:0}})}
-  if(was==='spot'){clearView();spot=null;if(!film&&!cine)sndStop()}
+  if(was==='spot'){clearView();spot=null}if(was&&!v&&!film&&!cine)sndStop();if(v&&!was&&playing&&!film&&!cine)sndStart();
   look=[0,0];if(v==='cockpit'){model.visible=false;deck??=cockpit($('deck'))}
 }
 const PLACES=[['KBFI',47.53,-122.302],['KPAE',47.907,-122.282],['KMWH',47.208,-119.32],['KRNT',47.493,-122.216],['KSEA',47.449,-122.309],['KNYL',32.65,-114.61],['KAMA',35.219,-101.706]];
@@ -1437,9 +1437,15 @@ function effects(s,ll,alt){
 function frame(now){
   if(!playing)return;
   const dt=Math.min(.25,(now-lastFrame)/1000);lastFrame=now;
-  const was=t;easeDt=dt;setT(t+dt*Number($('speed').value));easeDt=0;alerts(was,t);if(inView==='spot')spotStep(was);
+  const was=t;easeDt=dt;setT(t+dt*Number($('speed').value));easeDt=0;alerts(was,t);if(inView==='spot')spotStep(was);else if(inside())cabinStep(was);
   if(t>=pts.at(-1).t){pause();if(canArrive())arrive();return}
   requestAnimationFrame(frame);
+}
+// inside the plane: engines, air rushing past, and the thump of the wheels
+function cabinStep(was){
+  if(!sndLive())return;const s=stateAt(t),v=(s.gs||0)*.5144,q=jetScene({kind:'cabin',v,u:0,far:220}),up=Math.max(-1,Math.min(1,(s.vr||0)/3000));
+  if(s.gnd&&v<4){q.roar*=.3;q.wind=.03;q.hum=.12;q.pitch=.15}else{q.roar*=1+.6*up;q.whine*=1+.4*up;q.pitch+=.2*up}
+  snd.jet.set(q);if(was<MV.td&&t>=MV.td)snd.jet.hit('touch');
 }
 function spotStep(was){
   const next=spotTimes().find(e=>e.t>t&&spot&&e.t>spot.t+5);
@@ -1447,8 +1453,8 @@ function spotStep(was){
   if(!sndLive())return;const s=stateAt(t);if(Number($('speed').value)>10||!spot||spot.d>9000){snd.jet.quiet();return}
   snd.jet.set(nearSound({takeoff:'takeoff',landing:'landing',low:'low'}[spot.k],s,spot.at,t,MV.td));if(was<MV.td&&t>=MV.td)snd.jet.hit('touch');
 }
-function play(){if(!pts.length)return;endArrive();if($('view').value==='spot')sndStart();if(t>=pts.at(-1).t)setT(pts[0].t);playing=true;lastFrame=performance.now();$('play').textContent='❚❚ Pause';requestAnimationFrame(frame)}
-function pause(){playing=false;if(inView==='spot')sndStop();$('play').textContent='▶ Play'}
+function play(){if(!pts.length)return;endArrive();if(['spot','cockpit','seat'].includes($('view').value)){sndStart();if($('view').value==='cockpit')unlockVoice()}if(t>=pts.at(-1).t)setT(pts[0].t);playing=true;lastFrame=performance.now();$('play').textContent='❚❚ Pause';requestAnimationFrame(frame)}
+function pause(){playing=false;if(inView)sndStop();$('play').textContent='▶ Play'}
 $('play').onclick=()=>playing?pause():play();
 $('seek').oninput=e=>{endArrive();setT(Number(e.target.value))};
 document.addEventListener('keydown',e=>{if(e.code==='Space'&&pts.length&&e.target.tagName!=='SELECT'&&e.target.tagName!=='INPUT'){e.preventDefault();playing?pause():play()}});
@@ -1511,8 +1517,13 @@ const CALLS=[[2500,'Twenty five hundred'],[1000,'One thousand'],[500,'Five hundr
 let alertTimer=0;
 // recorded alert sounds (made with text-to-speech by the site owner); other alerts use the browser's voice
 const CLIPS={'Bank angle, bank angle':'sounds/bank-angle.mp3'},player=new Audio();
+// callouts are also heard in the cockpit view while its sound is on, at speeds where they still make sense
+const calling=()=>voiceOn||inView==='cockpit'&&!film&&!cine&&playing&&sndLive()&&Number($('speed').value)<=10;
+let unlocked=false;
+function unlockVoice(){if(unlocked)return;unlocked=true;try{window.speechSynthesis?.speak(new SpeechSynthesisUtterance(' '))}catch(e){}   // iPhone: must first be used on a tap
+  player.src=CLIPS['Bank angle, bank angle'];player.muted=true;player.play().then(()=>{player.pause();player.muted=false}).catch(()=>{player.muted=false})}
 function say(txt){
-  if(!voiceOn)return;
+  if(!calling())return;
   const a=$('alert');a.textContent=txt.toUpperCase();a.hidden=false;clearTimeout(alertTimer);alertTimer=setTimeout(()=>a.hidden=true,2500);
   if(CLIPS[txt]){window.speechSynthesis?.cancel();player.src=CLIPS[txt];player.currentTime=0;player.play().catch(()=>{});return}
   if(!window.speechSynthesis)return;
@@ -1535,14 +1546,15 @@ function approach(){
   while(j>0&&(pts[j].gnd||(pts[j].alt||0)-a<2600))j--;
   APP={top:pts[j].t,td:pts[iL+1].t,alt:a};
 }
+let lastCall=[0,-1e9];
 function alerts(t0,t1){
-  if(!voiceOn||t1<=t0||t1-t0>90)return;
+  if(!calling()||t1<=t0||t1-t0>90)return;
   const s=stateAt(t1),b=Math.abs(s.gnd?0:(s.roll??s.eb??0));
   if(b>=bankNext){say('Bank angle, bank angle');bankNext=b*1.2}else if(b<35)bankNext=40;
   if(APP&&t1>APP.top&&t0<APP.td){
     const h0=(stateAt(t0).alt||0)-APP.alt,h1=s.gnd?0:(s.alt||0)-APP.alt;
     const c=CALLS.filter(([ft])=>h0>ft&&h1<=ft).at(-1);
-    if(c)say(c[1]);
+    if(c&&!(c[0]===lastCall[0]&&Math.abs(t1-lastCall[1])<60)){lastCall=[c[0],t1];say(c[1])}   // the height can wobble: say each one once
   }
 }
 
@@ -1823,9 +1835,9 @@ function sndStart(tap){
   sndLabel();
 }
 const sndLive=()=>snd.on&&snd.ctx?.state==='running'&&!document.hidden;
-function sndStop(){snd.jet?.quiet();snd.mus?.stop();clearTimeout(snd.off);snd.off=setTimeout(()=>{if(!film&&!cine&&!(playing&&inView==='spot')){snd.ctx?.suspend();try{if(navigator.audioSession)navigator.audioSession.type='auto'}catch(e){}}},900)}
+function sndStop(){snd.jet?.quiet();snd.mus?.stop();clearTimeout(snd.off);snd.off=setTimeout(()=>{if(!film&&!cine&&!(playing&&inView)){snd.ctx?.suspend();try{if(navigator.audioSession)navigator.audioSession.type='auto'}catch(e){}}},900)}
 $('snd').onclick=()=>{const live=snd.ctx?.state==='running';snd.on=!(snd.on&&live);localStorage.setItem('filmSound',snd.on?'on':'off');if(snd.on)sndStart(true);else{snd.jet?.quiet();snd.mus?.stop()}sndLabel()};
-document.addEventListener('visibilitychange',()=>{if(document.hidden)snd.ctx?.suspend();else if(film||cine||playing&&inView==='spot')sndStart()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)snd.ctx?.suspend();else if(film||cine||playing&&inView)sndStart()});
 // what a film scene sounds like at its moment u (0..1), from where the plane really is and how fast it comes closer
 function shotSound(sh,u,spot){
   const T=sh.a+(sh.b-sh.a)*u,s=stateAt(T),v=(s.gs||0)*.5144,kind={'Takeoff':'takeoff','Landing':'landing','Steep descent':'dive','Steep climb':'climb','Steep turn':'turn','Top G':'turn','Full circle':'circle','Low pass':'low'}[sh.title]||'cruise';

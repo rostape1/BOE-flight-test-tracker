@@ -28,7 +28,7 @@ window.cockpit=cv=>{
     const Ax=ax+aw+g;tape(Ax,top,tw*1.08,H,d.alt,100,2,H/850,false,(q,now)=>String(now?Math.round(q/20)*20:q));
     const vx=Ax+tw*1.08+g*.7,vw=s*.075,vy=v=>cy-Math.sign(v)*Math.min(1,Math.abs(v)<=2000?Math.abs(v)/4000:.5+(Math.abs(v)-2000)/16000)*H*.4;poly('rgba(70,80,96,.92)',[vx,top+H*.06],[vx+vw*.6,top+H*.06],[vx+vw,top+H*.3],[vx+vw,top+H*.7],[vx+vw*.6,top+H*.94],[vx,top+H*.94]);
     for(const q of[-6000,-2000,-1000,1000,2000,6000])line(W1,1,[vx+1,vy(q)],[vx+vw*.35,vy(q)]);line(W1,2.2,[vx+vw*1.3,cy],[vx+vw*.25,vy(d.vs)]);
-    font(s*.04);if(Math.abs(d.vs)>=400)T(Math.round(d.vs/50)*50,vx+vw*1.2,d.vs>0?top-s*.012:top+H+s*.035,W1,'right');
+    font(s*.04);if(Math.abs(d.vs)>=400)T(Math.round(d.vs/50)*50,vx+vw*1.2,top+H+Math.max(5,s*.035),W1,'right');
     font(s*.045);T('IAS'+(d.iasEst?' est.':''),X+g,Y+h*.045,GY);T('ALT ft',Ax,Y+h*.045,GY);if(d.mach>=.4)T('.'+pad(d.mach*1000).slice(-3)+(s>150?' M':''),X+g,top+H+s*.04,W1);
     // track arc at the bottom
     const ry=h*.5,hy=Y+h*.86+ry;clip(ax-tw*.3,Y+h*.84,aw+tw*.6,h*.16,()=>{x.fillStyle='rgba(70,80,96,.92)';x.beginPath();x.arc(cx,hy,ry,0,7);x.fill();font(s*.04);for(let q=0;q<360;q+=10){const a=mod(q-d.hdg+180,360)-180;if(Math.abs(a)>60)continue;const b=(a-90)*R;line(W1,1,[cx+ry*Math.cos(b),hy+ry*Math.sin(b)],[cx+ry*.95*Math.cos(b),hy+ry*.95*Math.sin(b)]);if(q%30===0)T(q/10,cx+ry*.87*Math.cos(b),hy+ry*.87*Math.sin(b),W1,'center')}
@@ -41,9 +41,9 @@ window.cockpit=cv=>{
       const ring=(q,c)=>{x.strokeStyle=c;x.lineWidth=1;x.beginPath();let on=false;for(let i=0;i<=180;i++){const a=i*2*R,px=cx+q*Math.sin(a),py=cy-q*Math.cos(a);if(px<X+1||px>X+w-1||py>Y+h-1||py<Y){on=false;continue}on?x.lineTo(px,py):x.moveTo(px,py);on=true}x.stroke()};ring(r/2,'#5d6672');ring(r,W1);font(f);
       for(let q=0;q<360;q+=5){const b=(q-d.hdg-90)*R,l=q%10===0?.045:.022;line(W1,1,[cx+r*Math.cos(b),cy+r*Math.sin(b)],[cx+r*(1-l)*Math.cos(b),cy+r*(1-l)*Math.sin(b)]);if(q%30===0){x.save();x.translate(cx+r*.9*Math.cos(b),cy+r*.9*Math.sin(b));x.rotate(b+Math.PI/2);T(q/10,0,0,W1,'center');x.restore()}}
       const path=(P,c,w)=>{if(P.length<2)return;x.strokeStyle=c;x.lineWidth=w;x.lineJoin='round';x.beginPath();P.forEach(([a,b],i)=>i?x.lineTo(cx+a*k,cy-b*k):x.moveTo(cx+a*k,cy-b*k));x.stroke()};path(d.past,W1,1.3);path(d.next,MG,2);
-      for(const [a,b,n] of d.places){const px=cx+a*k,py=cy-b*k;x.strokeStyle=CY;x.lineWidth=1.3;x.beginPath();x.arc(px,py,f*.42,0,7);x.stroke();font(f*.9);T(n,px+f*.7,py,CY)}
+      const used=[];for(const [a,b,n] of d.places){const px=cx+a*k,py=cy-b*k;x.strokeStyle=CY;x.lineWidth=1.3;x.beginPath();x.arc(px,py,f*.42,0,7);x.stroke();font(f*.9);const u=x.measureText(n).width+f*.4,hit=q=>used.some(z=>Math.abs(z[0]-q)<u&&Math.abs(z[1]-py)<f*1.1),q=[px+f*.7,px-f*.7-u+f*.4].find(q=>!hit(q));if(q!=null){used.push([q,py]);T(n,q,py,CY)}}
       x.strokeStyle=W1;x.lineWidth=1.6;x.beginPath();x.moveTo(cx,cy-f*.9);x.lineTo(cx-f*.6,cy+f*.7);x.lineTo(cx+f*.6,cy+f*.7);x.closePath();x.stroke();
-      poly('#05070a',[X,Y],[X+w,Y],[X+w,Y+f*2.5],[X,Y+f*2.5]);font(f);T('GS',X+f*.5,Y+f*.95,GY);T(Math.round(d.gs),X+f*1.9,Y+f*.95);if(d.tas){T('TAS',X+f*4,Y+f*.95,GY);T(Math.round(d.tas),X+f*6,Y+f*.95)}
+      poly('#05070a',[X,Y],[X+w,Y],[X+w,Y+f*2.5],[X,Y+f*2.5]);font(f);{const u=x.measureText('0').width;let a=X+f*.5;const put=(q,c)=>{T(q,a,Y+f*.95,c);a+=u*(String(q).length+.5)};put('GS',GY);put(Math.round(d.gs));if(d.tas&&a+u*17<X+w){a+=u*.5;put('TAS',GY);put(Math.round(d.tas))}}
       T(d.clock,X+w-f*.5,Y+f*.95,W1,'right');if(d.wind){T(pad(d.wind[0])+'°/'+Math.round(d.wind[1])+' est.',X+f*.5,Y+f*2.05,W1);x.save();x.translate(X+w-f*1.3,Y+f*3.4);x.rotate((d.wind[0]-d.hdg+180)*R);line(W1,1.3,[0,f*.8],[0,-f*.8],[-f*.3,-f*.3]);line(W1,1.3,[0,-f*.8],[f*.3,-f*.3]);x.restore()}
       T(String(d.range/2)+' nm',cx+f*.4,cy-r/2-f*.6,GY)})}
   // systems: what the moving parts of the 3D plane are doing (worked out from speed and height, so all "est.")
