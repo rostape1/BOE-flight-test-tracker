@@ -134,6 +134,7 @@ a.vid{display:inline-block;font:700 13px var(--mono);border:1px solid var(--blue
     <label>View <select id="view"><option value="chase" selected>Chase</option><option value="side">Side</option><option value="cockpit">Cockpit</option><option value="seat">Window seat</option><option value="spot">Spotter</option><option value="top">Above</option><option value="free">Free</option></select></label>
     <button id="voice" aria-pressed="false" title="Spoken alerts (approximate): bank angle past 40°, and height callouts on the final approach. Synthesized voice, typical airliner settings; the 777X's own settings are not public.">🔇 Alerts</button>
     <button id="film" hidden title="A short film of this flight: takeoff, its best moments and the landing. Tap the picture to stop.">✨ Highlights</button>
+    <button id="story" hidden title="The whole flight in about three minutes: fast along the route, slowing down for its best moments. Tap the picture to stop.">⏩ Flight story</button>
     <a id="vid" class="vid" hidden title="Download the vertical highlights video of this flight (MP4, about half a minute, no sound)">⬇ Video</a>
     <button id="arr" hidden title="Watch the plane at its parking spot, with a summary of the flight. The stairs and the door opening are an illustration, not recorded.">🎬 Arrival</button>
     <button id="shad" aria-pressed="true" title="Sun shadows on the plane, and the plane's shadow on the ground when it is low. Turn off if the replay stutters.">◐ Shadows on</button>
@@ -203,7 +204,7 @@ const map=new maplibregl.Map({container:'map',center:[-122.30,47.53],zoom:8,pitc
 map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'top-left');
 map.setCenterClampedToGround?.(false);
 const ready=new Promise(r=>map.on('load',r));
-map.on('zoom',()=>{if(typeof planeAt!=='undefined'&&planeAt){const mpp=40075016.686*Math.cos(planeAt.ll[1]*Math.PI/180)/(512*2**map.getZoom());model.scale.setScalar(Math.max(1,mpp*60/77))}});
+map.on('zoom',()=>{if(typeof planeAt!=='undefined'&&planeAt){const mpp=40075016.686*Math.cos(planeAt.ll[1]*Math.PI/180)/(512*2**map.getZoom());model.scale.setScalar(Math.max(1,mpp*(film?.story?85:60)/77))}});
 
 // ---- a simple 777-9, built from basic shapes (metres; x = right wing, y = up, nose toward -z) ----
 function make777(){
@@ -783,7 +784,7 @@ function hazeFrom(T){
 // the map stops drawing the ground well short of the horizon when the camera looks almost level: draw it as far as the eye
 // would see from that height (the free view keeps the map's own limit)
 {const jump=map.jumpTo.bind(map);map.jumpTo=o=>{jump(o);const T=map.transform;if(!T.overrideNearFarZ)return map;
-  if(!film&&!cine&&['free','top'].includes($('view').value)||T.pitch<60){T.clearNearFarZOverride?.();hazeK=null}
+  if(!film&&!cine&&['free','top'].includes($('view').value)||T.pitch<60&&!film?.story){T.clearNearFarZOverride?.();hazeK=null}
   else{const h=Math.max(30,T.getCameraAltitude?.()??1000),m=Math.max(4e4,Math.min(2.5e5,3570*Math.sqrt(h)*.95));T.clearNearFarZOverride?.();T.overrideNearFarZ(T.nearZ,Math.max(T.farZ,m*T.pixelsPerMeter));hazeFrom(T)}return map}}
 // ---- cockpit and spotter. Both need a camera that can look up, tilt and zoom like a lens; plain views get the map's own back
 let inView='',look=[0,0],deck=null,spot=null;
@@ -990,8 +991,8 @@ async function useLeg(i){
   if($('view').value==='free'&&mv.length===5&&mv.every(Number.isFinite))
     map.jumpTo({center:[mv[0],mv[1]],zoom:mv[2],bearing:mv[3],pitch:mv[4]});
   {const g=airfield.season(new Date(pts[0].t*1000).getMonth());if(g!==airfield.green){airfield.green=g;map.getSource('bfi')?.setTiles(['field://bfi/{z}/{x}/{y}?'+g])}}
-  drawProfile();$('arr').hidden=!canArrive();$('film').hidden=!filmShots().length;
-  if(q.get('highlights')&&filmShots().length)playFilm();else if(q.get('arrive')&&canArrive())arrive();
+  drawProfile();$('arr').hidden=!canArrive();$('film').hidden=!filmShots().length;$('story').hidden=!storyShots().length;
+  if(q.get('story')&&storyShots().length)playFilm(true);else if(q.get('highlights')&&filmShots().length)playFilm();else if(q.get('arrive')&&canArrive())arrive();
   atcInfo();
   $('to2d').href='replay.html'+location.search;
   // an AR diorama of this flight, if one has been made (opens in AR Quick Look on iPhone/iPad/Vision Pro)
@@ -1389,7 +1390,7 @@ function setT(tt){
   aim(s,ll,alt);
   // far out, draw the plane bigger than life so it stays visible (about 60 px long)
   const mpp=40075016.686*Math.cos(s.lat*DEG)/(512*2**map.getZoom());
-  model.scale.setScalar(inView==='cockpit'||inView==='seat'?1:inView==='spot'?spotScale():Math.max(1,mpp*60/77));
+  model.scale.setScalar(inView==='cockpit'||inView==='seat'?1:inView==='spot'?spotScale():Math.max(1,mpp*(film?.story?85:60)/77));
   if(trackLine&&s.i!==lastI){lastI=s.i;trackLine.geometry.setDrawRange(0,s.i+1);curtain.geometry.setDrawRange(0,6*s.i)}
   map.triggerRepaint();
   $('seek').value=t;readout(s);drawCursor();applySun(s);
@@ -1464,7 +1465,7 @@ const TZ='America/Los_Angeles';
 const hms=tt=>new Date(tt*1000).toLocaleTimeString('en-GB',{timeZone:TZ,hour12:false});   // "12:45:30"
 $('share').onclick=()=>{
   if(!pts.length)return;
-  const q=new URLSearchParams(location.search);q.set('t',hms(t));q.set('view',$('view').value);q.set('speed',$('speed').value);q.delete('v');q.delete('cam');q.delete('map');q.delete('highlights');q.delete('arrive');
+  const q=new URLSearchParams(location.search);q.set('t',hms(t));q.set('view',$('view').value);q.set('speed',$('speed').value);q.delete('v');q.delete('cam');q.delete('map');q.delete('highlights');q.delete('story');q.delete('arrive');
   const v=$('view').value;
   if(v==='chase'||v==='side')q.set('cam',[cam.ang,cam.elev,cam.dist].map(Math.round).join(','));
   if(v==='free'){const c=map.getCenter();q.set('map',[c.lng.toFixed(5),c.lat.toFixed(5),map.getZoom().toFixed(2),map.getBearing().toFixed(1),map.getPitch().toFixed(1)].join(','))}
@@ -1734,7 +1735,7 @@ function arrive(){
   if(where&&where!=='Boeing Field')$('card').querySelector('h2').textContent='Landed at '+where;
   $('card').querySelector('p').textContent=[cs,new Date(APP.td*1000).toLocaleDateString('en-US',{timeZone:TZ,weekday:'short',month:'short',day:'numeric'}),'touchdown '+clock(APP.td)].filter(Boolean).join(' · ');
   $('again').onclick=()=>{endArrive();setT(pts[Math.max(0,pts.findIndex(p=>!p.gnd)-2)].t);play()};$('shut').onclick=()=>endArrive();
-  if($('cshare'))$('cshare').onclick=()=>shareLink(new URLSearchParams({f:new URLSearchParams(location.search).get('f')||'',highlights:1}));
+  if($('cshare'))$('cshare').onclick=()=>shareLink(new URLSearchParams({f:new URLSearchParams(location.search).get('f')||'',[told?'story':'highlights']:1}));
   $('card').hidden=false;document.body.classList.add('cine');map.resize();sndStart();
   const start=()=>{setT(t);cine={t0:performance.now()-(matchMedia('(prefers-reduced-motion:reduce)').matches?60000:0),a0:follow()?((cam.ang%360)+360)%360:180,e0:follow()?cam.elev:12,d0:follow()?Math.min(cam.dist,320):270,trk:sm.trk};
     if(!video)requestAnimationFrame(cineFrame)};
@@ -1821,6 +1822,66 @@ function filmShots(){
   return out.length>1?out.sort((a,b)=>a.a-b.a):[];
 }
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
+// ---- flight story: the whole flight in about three minutes. Takeoff, the approach and the landing are the film's own shots;
+// everything between is one long shot that rushes along the route from high up and swoops down, slowing, for each moment
+function storyShots(){
+  const F=filmShots(),up=F.find(x=>x.title==='Takeoff'),seat=F.find(x=>x.in&&x.title!=='On approach'),end=F.find(x=>x.title==='On approach')||F.find(x=>x.title==='Landing');
+  const air=pts.filter(p=>!p.gnd);if(!air.length||F.length<2)return [];
+  const a=up?up.b:air[0].t,b=end?end.a:air.at(-1).t;if(b-a<900)return [];
+  // the moments to slow down for: [from, to, seconds of film, camera, title, details]
+  const W=[],free=(x,y)=>x>a+90&&y<b-90&&!W.some(w=>x<w.t1+100&&y>w.t0-100)&&unbroken(x,y,25),C=(p,q)=>[p,q];
+  if(seat)W.push({t0:seat.a-19,t1:seat.a,len:6.5,cam:C([200,8,250],[250,18,190]),turn:seat,title:seat.title,sub:F.find(x=>!x.in&&x.t===seat.t&&x.title===seat.title)?.sub||seat.sub.slice(1)},
+    {t0:seat.b,t1:seat.b+5,len:2,cam:C([215,16,230],[205,18,260]),title:'',sub:[]});
+  const most=Math.max(3,Math.min(7,Math.round((b-a)/1500))),rank=['topg','turn','low','circle','descent','climb'];let more=true;
+  for(let round=0;more&&round<4;round++){more=false;for(const k of rank){
+    if(W.length>=most+(seat?1:0))break;
+    for(const e of EVENTS.filter(x=>x.k===k).sort((x,y)=>y.v-x.v)){const big=k==='circle',x=e.t-(big?170:13),y=e.t+(big?5:11);if(!free(x,y))continue;
+      const sd=/ R$/.test(e.txt)||(k==='topg'&&(stateAt(e.t).eb||0)>0)?1:-1,cams={topg:C([180+20*sd,8,250],[180+75*sd,20,185]),low:C([-55,7,230],[-125,5,180]),circle:C([180,30,620],[230,42,520]),climb:C([205,-5,270],[245,3,200]),descent:C([150,24,260],[110,12,200])};
+      const txt=e.txt.replace(/ L$/,' left').replace(/ R$/,' right').replace(/^\d{4,}/,x=>(+x).toLocaleString('en-US'));
+      W.push({t0:x,t1:y,len:big?8:7,still:big,cam:cams[k]||cams.topg,sun:k==='low',title:KIND[k][0],sub:[big?'to the '+txt:txt+(k==='turn'||k==='topg'?' est.':''),k==='low'?placeName(stateAt(e.t)):'',clock(e.t)]});more=true;break}}}
+  W.push({t0:a,t1:a+14,len:4,cam:C([165,10,260],[150,16,320]),title:'',sub:[]},{t0:b-12,t1:b,len:4,cam:C([205,14,300],[190,9,240]),title:'',sub:[]});
+  W.sort((x,y)=>x.t0-y.t0);
+  // film time: fixed for the moments, the rest shared out so that long stretches get more, but not in proportion
+  const total=Math.min(140,60+(b-a)/160),gaps=W.slice(1).map((w,i)=>w.t0-W[i].t1),spare=Math.max(gaps.length*5,total-W.reduce((q,w)=>q+w.len,0)),sum=gaps.reduce((q,g)=>q+Math.max(1,g)**.6,0);let f=0;
+  W.forEach((w,i)=>{w.f0=f;w.f1=f+=w.len;if(i<gaps.length)f+=w.gap=seat&&w.turn?0:Math.max(3.5,spare*Math.max(1,gaps[i])**.6/sum)});
+  const out=[],cut=seat?W.findIndex(w=>w.turn):-1;
+  if(up)out.push(up);
+  if(cut>=0)out.push(route(W.slice(0,cut+1)),seat,route(W.slice(cut+1)));else out.push(route(W));
+  if(end){out.push(end);const l=F.find(x=>x.title==='Landing');if(l&&l!==end)out.push(l)}
+  return out;
+}
+const soft=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+function route(W){
+  const f0=W[0].f0,len=W.at(-1).f1-f0,at=u=>{const f=f0+u*len;let i=W.findLastIndex(w=>w.f0<=f+1e-6);if(i<0)i=0;return [f,W[i],W[i+1]]};
+  // the flight's clock at a moment of the film: steady in a slow part, speeding up and slowing down smoothly between two
+  const time=u=>{const [f,w,n]=at(u);if(f<=w.f1||!n)return w.t0+(w.t1-w.t0)*Math.min(1,(f-w.f0)/w.len);
+    const g=n.f0-w.f1,T=n.t0-w.t1,x=(f-w.f1)/g,p=Math.min(3*T,(w.t1-w.t0)/w.len*g),q=Math.min(3*T,(n.t1-n.t0)/n.len*g);
+    return w.t1+T*x*x*(3-2*x)+p*x*(1-x)**2-q*x*x*(1-x)};
+  // 1 = down beside the plane, 0 = high above the route
+  const near=u=>{const [f,w,n]=at(u);if(f<=w.f1||!n)return 1;const g=n.f0-w.f1,h=Math.min(3.6,g*.5);return Math.max(soft(1-(f-w.f1)/h),soft(1-(n.f0-f)/h))};
+  // the high camera follows a smoothed route, from far enough that the ground doesn't race by
+  const N=Math.max(2,Math.ceil(len/.2)),k=111320,cl=Math.cos(stateAt(W[0].t0).lat*DEG),P=Array.from({length:N+1},(_,i)=>{const q=stateAt(time(i/N));return[q.lon*k*cl,q.lat*k]});
+  const blur=(L,sg)=>L.map((_,i)=>{let sw=0;const o=[0,0];for(let j=Math.max(0,i-3*sg);j<=Math.min(N,i+3*sg);j++){const w=Math.exp(-.5*((j-i)/sg)**2);sw+=w;o[0]+=L[j][0]*w;o[1]+=(L[j][1]||0)*w}return o.map(v=>v/sw)});
+  const mid=blur(P,11),far=blur(mid.map((m,i)=>{const n=mid[Math.min(N,i+1)],l=mid[Math.max(0,i-1)],v=Math.hypot(n[0]-l[0],n[1]-l[1])/.4,r=Math.hypot(P[i][0]-m[0],P[i][1]-m[1]);return[Math.log(Math.max(9000,Math.min(130000,Math.max(r*3.6,v*2.6)))),0]}),9);
+  const pick=(L,u)=>{const x=u*N,i=Math.min(N-1,Math.floor(x)),g=x-i;return[L[i][0]+(L[i+1][0]-L[i][0])*g,L[i][1]+(L[i+1][1]-L[i][1])*g]};
+  const lit=o=>{if(!o.sun)return 1;const y=stateAt((o.t0+o.t1)/2),z=sunPos((o.t0+o.t1)/2,y.lat,y.lon);return Math.cos((z.az-(y.trk||0)-90)*DEG)>0?-1:1};
+  for(const o of W){o.side=lit(o);if(o.still)o.hd=stateAt(o.t0).trk||0}                       // a full circle: the camera stays put while the plane goes round
+  const view=(o,x)=>o.cam[0].map((q,i)=>q+(o.cam[1][i]-q)*x);
+  const cam=(me,s,ll,alt)=>{const u=me.u,[f,w,n]=at(u),box=map.getContainer(),tall=box.clientWidth<box.clientHeight,c=near(u),between=n&&f>w.f1;let v,brg;
+    if(!between){v=view(w,soft((f-w.f0)/w.len));brg=(w.hd??s.trk??0)+w.side*v[0]}
+    // up high the camera turns slowly from where it left one moment to where the next one begins
+    else{const x=(f-w.f1)/(n.f0-w.f1),A=view(w,1),B=view(n,0),p=(w.hd??stateAt(w.t1).trk??0)+w.side*A[0],q=(n.hd??stateAt(n.t0).trk??0)+n.side*B[0];v=x<.5?A:B;brg=p+((q-p)%360+540)%360*soft(x)-180*soft(x)}
+    const D=v[2]*(tall?1.55:1),L=Math.min(Math.exp(pick(far,u)[0])*(tall?1.5:1),between?400*2**(2.4*Math.min(3.6,(n.f0-w.f1)/2)):1e9),d=Math.exp(Math.log(L)+(Math.log(D)-Math.log(L))*c),e=(40+(v[1]-40)*c)*DEG;
+    // look at the smoothed route, but never so far from the plane that it leaves the picture
+    const m=pick(mid,u),ox=m[0]-ll[0]*k*cl,oy=m[1]-ll[1]*k,r=Math.hypot(ox,oy),lim=d*(tall?.09:.17),z=(1-c)*(r>1?lim*Math.tanh(r*Math.min(1,d/L)/lim)/r:0),look=[ll[0]+ox*z/k/cl,ll[1]+oy*z/k],from=offset(look,brg,d*Math.cos(e));
+    try{map.jumpTo(map.calculateCameraOptionsFromTo(from,Math.max(alt+d*Math.sin(e),(elevAt(from)||0)+20),look,alt))}catch(q){}};
+  let said='';
+  const say=u=>{const [f,w,n]=at(u),b=$('cap').children,c=n&&f>w.f1&&n.f0-f<1.2?n:f<=w.f1+.6?w:null;let x;
+    if(c?.title)x=[c.title,c.sub.filter(Boolean).join(' · ')];
+    else{const s=stateAt(t);x=[clock(t),[(Math.round((s.alt||0)/100)*100).toLocaleString('en-US')+' ft',placeName(s)].filter(Boolean).join(' · ')]}
+    if(x.join()!==said){said=x.join();b[0].textContent=x[0];b[1].textContent=x[1]}};
+  return {t:W[0].t0,a:W[0].t0,b:W.at(-1).t1,len,time,near,cam,say,route:true,title:clock(W[0].t0),sub:[]};
+}
 // ---- sound of the film and the arrival scene (sound.js). Browsers allow it only after a tap: a film opened from a link starts silent
 const snd={on:localStorage.getItem('filmSound')!=='off',ctx:null,jet:null};
 function sndLabel(){const live=snd.on&&snd.ctx?.state==='running',b=$('snd');b.textContent=live?'🔊 Sound on':snd.on?'🔇 Tap for sound':'🔇 Sound off';b.setAttribute('aria-pressed',live)}
@@ -1840,7 +1901,8 @@ $('snd').onclick=()=>{const live=snd.ctx?.state==='running';snd.on=!(snd.on&&liv
 document.addEventListener('visibilitychange',()=>{if(document.hidden)snd.ctx?.suspend();else if(film||cine||playing&&inView)sndStart()});
 // what a film scene sounds like at its moment u (0..1), from where the plane really is and how fast it comes closer
 function shotSound(sh,u,spot){
-  const T=sh.a+(sh.b-sh.a)*u,s=stateAt(T),v=(s.gs||0)*.5144,kind={'Takeoff':'takeoff','Landing':'landing','Steep descent':'dive','Steep climb':'climb','Steep turn':'turn','Top G':'turn','Full circle':'circle','Low pass':'low'}[sh.title]||'cruise';
+  const T=sh.time?sh.time(u):sh.a+(sh.b-sh.a)*u,s=stateAt(T),v=(s.gs||0)*.5144,kind={'Takeoff':'takeoff','Landing':'landing','Steep descent':'dive','Steep climb':'climb','Steep turn':'turn','Top G':'turn','Full circle':'circle','Low pass':'low'}[sh.title]||'cruise';
+  if(sh.near){const q=jetScene({kind,v,u:.5,far:220}),k=.25+.75*sh.near(u);q.roar*=k;q.whine*=k;return q}
   if(sh.in)return jetScene({kind:'cabin',v,u,far:220});
   if(!sh.fix)return jetScene({kind,v,u,far:220,side:Math.sin(u*2.4)*.4});
   return nearSound(kind,s,spot,T,MV.td,u);
@@ -1863,6 +1925,7 @@ async function setShot(me,sh,[min,max]){
       me.aim=(s,ll,alt)=>{const y=Math.max(floor,elevAt(spot)??0)+3.2,d=Math.hypot((ll[0]-spot[0])*111320*Math.cos(ll[1]*DEG),(ll[1]-spot[1])*111320,alt-y);
         map.setVerticalFieldOfView(Math.max(9,Math.min(far>1?58:44,2*Math.atan((far>1?92:58)/d)/DEG)));try{map.jumpTo(map.calculateCameraOptionsFromTo(spot,y,ll,alt+2*me.u))}catch(x){}}}
     else if(sh.in)me.aim=aimCockpit;
+    else if(sh.route)me.aim=(s,ll,alt)=>sh.cam(me,s,ll,alt);
     else me.aim=(s,ll,alt)=>{const [A,B]=sh.cam,u=me.u,f=u*u*(3-2*u),v=A.map((x,k)=>(x+(B[k]-x)*f)*(k===2?far:1)),ang=(sh.sun?-lit:1)*v[0],from=offset(ll,(s.trk||0)+ang,v[2]*Math.cos(v[1]*DEG));
       try{map.jumpTo(map.calculateCameraOptionsFromTo(from,Math.max(alt+v[2]*Math.sin(v[1]*DEG),(elevAt(from)||0)+20),ll,alt))}catch(x){}};
     // behind the dark: move there and let the ground load; near high ground, look straight down first (see arrive)
@@ -1887,13 +1950,13 @@ function fetchAhead(sh){
     for(const z of Z){const x=Math.floor(X*2**z),y=Math.floor(Y*2**z);for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)L.push(u.replace('{z}',z).replace('{x}',x+i).replace('{y}',y+j))}}
   (async()=>{while(L.length&&film)await Promise.all(L.splice(0,6).map(u=>fetch(u).then(r=>r.blob()).catch(()=>{})))})();
 }
-async function playFilm(){
-  const shots=filmShots();if(!shots.length)return;
+async function playFilm(story){
+  const shots=story?storyShots():filmShots();if(!shots.length)return;
   endArrive();pause();
-  const me=film={cam:{...cam},view:$('view').value,aim(){}},veil=$('veil'),cap=$('cap'),gone=()=>film!==me;
+  const me=film={story,cam:{...cam},view:$('view').value,aim(){}},veil=$('veil'),cap=$('cap'),gone=()=>film!==me;
   sndStart();$('view').value='chase';handlers();document.body.classList.add('cine');map.resize();veil.classList.add('on');
   veil.children[0].textContent=pts.find(p=>p.cs)?.cs||info.reg||'Flight';
-  veil.children[1].textContent='Highlights · '+new Date(pts[0].t*1000).toLocaleDateString('en-US',{timeZone:TZ,weekday:'long',month:'long',day:'numeric'});
+  veil.children[1].textContent=(story?'Flight story · ':'Highlights · ')+new Date(pts[0].t*1000).toLocaleDateString('en-US',{timeZone:TZ,weekday:'long',month:'long',day:'numeric'});
   for(const [i,sh] of shots.entries()){
     cap.classList.remove('on');if(i){await holdPicture();if(gone())return letGo(1)}
     await setShot(me,sh,i?[250,3200]:[1700,5000]);if(gone())return;
@@ -1902,8 +1965,8 @@ async function playFilm(){
     await new Promise(done=>{let last=performance.now();const step=now=>{
       if(gone())return done();
       const dt=Math.min(.12,Math.max(0,(now-last)/1000));last=now;const u=me.u=Math.min(1,me.u+dt/sh.len);
-      const was=t;easeDt=dt;setT(sh.a+(sh.b-sh.a)*u);easeDt=0;alerts(was,t);
-      if(sndLive()){snd.mus.level(jetLevel(shots,i,u));if((1-u)*sh.len<.4)snd.jet.quiet();else snd.jet.set(shotSound(sh,u,me.spot));if(sh.title==='Landing'&&was<MV.td&&t>=MV.td)snd.jet.hit('touch')}
+      const was=t;easeDt=dt;setT(sh.time?sh.time(u):sh.a+(sh.b-sh.a)*u);easeDt=0;alerts(was,t);sh.say?.(u);
+      if(sndLive()){snd.mus.level(sh.near?.35+.5*sh.near(u):jetLevel(shots,i,u));if((1-u)*sh.len<.4)snd.jet.quiet();else snd.jet.set(shotSound(sh,u,me.spot));if(sh.title==='Landing'&&was<MV.td&&t>=MV.td)snd.jet.hit('touch')}
       u<1?requestAnimationFrame(step):done()};requestAnimationFrame(step)});
     if(gone())return;
     if(!i)veil.children[0].textContent=veil.children[1].textContent='';
@@ -1912,12 +1975,13 @@ async function playFilm(){
   endFilm(on);
   if(on){snd.mus?.level(.3);snd.mus?.settle();arrive();setTimeout(letGo,700)}
 }
+let told=false;                                          // the arrival that follows a story shares the story
 function endFilm(keep){
-  if(!film)return;const f=film;film=null;map.setVerticalFieldOfView(36.87);map.setMaxPitch(inView&&inView===f.view?120:85);if(!keep)sndStop();clearView();Object.assign(cam,f.cam);$('view').value=f.view;handlers();
+  if(!film)return;const f=film;film=null;told=!!f.story&&!!keep;map.setVerticalFieldOfView(36.87);map.setMaxPitch(inView&&inView===f.view?120:85);if(!keep)sndStop();clearView();Object.assign(cam,f.cam);$('view').value=f.view;handlers();
   if(!keep)letGo(1);$('veil').classList.remove('on');$('cap').classList.remove('on');for(const e of $('veil').children)e.textContent='';
   if(!keep){document.body.classList.remove('cine');map.resize();if(pts.length){setT(t);drawProfile()}}
 }
-$('film').onclick=()=>playFilm();
+$('film').onclick=()=>playFilm();$('story').onclick=()=>playFilm(true);
 
 // ---- vertical video: scripts/make_video.mjs opens the page with ?video=1, steps through these frames and saves each one.
 // 15 to 30 seconds: takeoff, up to three moments, landing, then the door opening with the flight's numbers
