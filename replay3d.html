@@ -70,9 +70,11 @@ body.cine:not(.vid) #snd,body.cine:not(.vid) #quit{display:block}body.spot:not(.
 #deck{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none}#deck[hidden]{display:none}
 /* the cabin wall round the window */
 #pane{display:none;position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden}body.seat #pane{display:block}
-#pane i{position:absolute;left:50%;top:50%;width:min(86%,78vh);height:min(88%,120vw);transform:translate(-50%,-50%);border-radius:38%/30%;box-shadow:0 0 0 200vmax #cfd3d6,inset 0 0 0 9px #b9bec2,inset 0 0 0 11px #8d9399,inset 0 0 34px 12px rgba(20,28,40,.55)}
+#pane i{position:absolute;left:50%;top:50%;width:min(86%,78vh);height:min(88%,120vw);transform:translate(-50%,-50%);border-radius:38%/30%;box-shadow:0 0 0 200vmax var(--wall,#cfd3d6),inset 0 0 0 9px var(--rim,#b9bec2),inset 0 0 0 11px var(--edge,#8d9399),inset 0 0 34px 12px rgba(20,28,40,.55)}
 body.cockpit #base,body.cockpit .maplibregl-ctrl-top-left,body.seat .maplibregl-ctrl-top-left,body.spot .maplibregl-ctrl-top-left,body.cockpit .maplibregl-ctrl-bottom-right{display:none}
 /* highlights film: the dark between two shots (with a title at the start) and the caption */
+/* between film scenes: the last picture, closing in slowly, then fading into the next */
+#hold{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;opacity:0;transition:opacity .5s;filter:contrast(1.05) saturate(1.07)}#hold.on{opacity:1;transition:none;animation:closein 5s linear}@keyframes closein{to{transform:scale(1.07)}}#hold[hidden]{display:none}
 #veil{position:absolute;inset:0;z-index:4;background:#05080f;color:#fff;opacity:0;pointer-events:none;transition:opacity .35s;display:grid;place-content:center;text-align:center;gap:6px}
 #veil.on{opacity:1}#veil b{font-size:clamp(24px,6vw,40px);line-height:1.15}#veil span{font-size:15px;color:#c6d6f5}
 #cap{position:absolute;left:28px;bottom:calc(max(5%,env(safe-area-inset-bottom)) + 22px);z-index:3;color:#fff;opacity:0;transform:translateY(10px);transition:opacity .5s,transform .5s;pointer-events:none;text-shadow:0 1px 10px rgba(0,10,40,.75),0 0 2px rgba(0,10,40,.6);display:grid;gap:2px;border-left:4px solid var(--sky);padding-left:12px}
@@ -86,7 +88,7 @@ body.vid #vcred{display:block;position:absolute;z-index:7;left:16px;right:16px;b
 body.vid.cockpit #cap,body.cine.cockpit #cap{bottom:calc(var(--panel,40%) + 26px)}body.cine.cockpit #cap{padding:8px 26px 8px 12px;background:linear-gradient(90deg,rgba(8,18,44,.6),rgba(8,18,44,.35) 60%,transparent)}body.vid.cockpit #vcred{display:none}body.vid .bar{display:none}body.vid #cap{bottom:21%}body.vid #cap b{font-size:32px}body.vid #cap span{font-size:18px}
 body.vid #veil,body.vid #cap,body.vid #card,body.vid #card dl div{transition:none;transform:none}
 body.vid #card{bottom:20.5%;max-height:none;right:16px;left:16px}body.vid #card .bt{display:none}
-@media(prefers-reduced-motion:reduce){#veil,#cap{transition:none}}
+@media(prefers-reduced-motion:reduce){#veil,#cap{transition:none}#hold.on{animation:none}}
 /* arrival scene: film bars and the flight summary card */
 .bar{position:absolute;left:0;right:0;top:0;height:0;background:#05080f;z-index:4;transition:height 1s cubic-bezier(.3,0,.2,1);pointer-events:none}
 .bar.b{top:auto;bottom:0}
@@ -123,7 +125,7 @@ a.vid{display:inline-block;font:700 13px var(--mono);border:1px solid var(--blue
     <label class="file">Open file…<input type="file" id="file" accept=".json,.gz,application/json,application/gzip"></label>
   </div>
 </header>
-<div id="map"><canvas id="deck" aria-label="Cockpit instruments, from the recorded flight" hidden></canvas><div id="pane" aria-hidden="true"><i></i></div><div id="alert" hidden></div><div id="look" aria-hidden="true"><i id="glow"></i></div><button id="quit" type="button" aria-label="Close the film">✕ Close</button><button id="snd" type="button" aria-pressed="false">🔇 Tap for sound</button><div id="veil" aria-hidden="true"><b></b><span></span></div><div id="vtop" aria-hidden="true"><b></b><span></span></div><div id="vcred" aria-hidden="true">Unofficial · real flight data, recreated in 3D<br>adsb.lol · USGS · EOX Sentinel-2 cloudless · © OpenStreetMap · NOAA · NASA</div><div id="cap" aria-live="polite"><b></b><span></span></div><div class="bar" aria-hidden="true"></div><div class="bar b" aria-hidden="true"></div><section id="card" aria-label="Flight summary" hidden></section><button id="base" title="Switch the ground between satellite photos and the street map">🗺 Map</button><button id="hide" aria-pressed="false" title="Full screen: only the map, Play and the time slider">⤢ Full screen</button></div>
+<div id="map"><canvas id="deck" aria-label="Cockpit instruments, from the recorded flight" hidden></canvas><canvas id="hold" aria-hidden="true" hidden></canvas><div id="pane" aria-hidden="true"><i></i></div><div id="alert" hidden></div><div id="look" aria-hidden="true"><i id="glow"></i></div><button id="quit" type="button" aria-label="Close the film">✕ Close</button><button id="snd" type="button" aria-pressed="false">🔇 Tap for sound</button><div id="veil" aria-hidden="true"><b></b><span></span></div><div id="vtop" aria-hidden="true"><b></b><span></span></div><div id="vcred" aria-hidden="true">Unofficial · real flight data, recreated in 3D<br>adsb.lol · USGS · EOX Sentinel-2 cloudless · © OpenStreetMap · NOAA · NASA</div><div id="cap" aria-live="polite"><b></b><span></span></div><div class="bar" aria-hidden="true"></div><div class="bar b" aria-hidden="true"></div><section id="card" aria-label="Flight summary" hidden></section><button id="base" title="Switch the ground between satellite photos and the street map">🗺 Map</button><button id="hide" aria-pressed="false" title="Full screen: only the map, Play and the time slider">⤢ Full screen</button></div>
 <section class="panel">
   <div class="ctl">
     <button id="play" disabled>▶ Play</button>
@@ -164,9 +166,9 @@ maplibregl.addProtocol('usgs',async(q,ac)=>{
   for(let i=0;i<d.length;i+=4)if(white(i))d[i+3]=0;
   g.putImageData(im,0,0);return {data:await createImageBitmap(c)};
 });
-// Boeing Field: the aerial photo, with sharp paint and grain added close up (airfield.js)
+// Boeing Field and Moses Lake: the aerial photos, with sharp paint and grain added close up (airfield.js)
 const HERE=location.href.replace(/[^/]*([?#].*)?$/,'');
-maplibregl.addProtocol('field',async(q,ac)=>({data:await airfield.tile(HERE+'bfi/',...q.url.slice(8).split('/').map(Number),ac.signal)}));
+maplibregl.addProtocol('field',async(q,ac)=>{const [id,...k]=q.url.slice(8).split('?')[0].split('/');return {data:await airfield[id].tile(HERE+id+'/',...k.map(Number),ac.signal)}});
 const BFI=[-122.32178, 47.50978, -122.27783, 47.55429];
 const map=new maplibregl.Map({container:'map',center:[-122.30,47.53],zoom:8,pitch:55,maxPitch:85,
   canvasContextAttributes:{antialias:true},centerClampedToGround:false,   // the cameras below aim at the plane, not at the ground
@@ -181,14 +183,15 @@ const map=new maplibregl.Map({container:'map',center:[-122.30,47.53],zoom:8,pitc
       usgs:{type:'raster',tiles:['usgs://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}'],tileSize:256,minzoom:9,maxzoom:16,
         bounds:[-124.9,24.4,-66.9,49.0],attribution:'imagery <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">USGS National Map</a>'},
       // Boeing Field in twice the detail (USGS NAIP aerial photos, public domain, cut into tiles in bfi/)
-      bfi:{type:'raster',tiles:['field://{z}/{x}/{y}'],tileSize:512,minzoom:15,maxzoom:19,bounds:BFI},
+      bfi:{type:'raster',tiles:['field://bfi/{z}/{x}/{y}'],tileSize:512,minzoom:15,maxzoom:20,bounds:BFI},
+      mwh:{type:'raster',tiles:['field://mwh/{z}/{x}/{y}'],tileSize:512,minzoom:15,maxzoom:20,bounds:[-119.34448,47.15984,-119.27856,47.23449]},
       // building shapes and heights from OpenStreetMap (a height that nobody has mapped is a guess of about 5 m)
       ofm:{type:'vector',url:'https://tiles.openfreemap.org/planet',attribution:'<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a>'},
       dem:{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:13,
         attribution:'terrain <a href="https://registry.opendata.aws/terrain-tiles/">AWS Terrain Tiles</a>'},
       shade:{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:13}},
     layers:[{id:'bare',type:'background',paint:{'background-color':'#6b6f60'}},{id:'osm',type:'raster',source:'osm',paint:{'raster-saturation':-0.25},layout:{visibility:'none'}},
-      {id:'s2',type:'raster',source:'s2',paint:{'raster-brightness-min':.12,'raster-saturation':-.1}},{id:'usgs',type:'raster',source:'usgs',minzoom:9},{id:'bfi',type:'raster',source:'bfi',minzoom:14},
+      {id:'s2',type:'raster',source:'s2',paint:{'raster-brightness-min':.12,'raster-saturation':-.1}},{id:'usgs',type:'raster',source:'usgs',minzoom:9},{id:'bfi',type:'raster',source:'bfi',minzoom:14},{id:'mwh',type:'raster',source:'mwh',minzoom:14},
       // satellite pictures of the sea were taken on different days and do not match: one even colour over them
       {id:'sea',type:'fill',source:'ofm','source-layer':'water',filter:['==',['get','class'],'ocean'],paint:{'fill-color':'#24445a','fill-opacity':.82,'fill-antialias':false}},
       {id:'shade',type:'hillshade',source:'shade',paint:{'hillshade-exaggeration':0.15}},
@@ -460,7 +463,8 @@ function applySun(s){
   for(const q of['horizon-color','fog-color'])sky[q]=mixC(sky[q],sky['sky-color'],.42*up);
   map.setSky(sky);
   city.haze.uHaze.value.set(sky['fog-color']);for(const q of city.mats)q.emissiveIntensity=Math.max(0,Math.min(1,(3-el)/7));
-  for(const l of['osm','s2','usgs','bfi'])map.setPaintProperty(l,'raster-brightness-max',m(4)*WX.map);
+  for(const l of['osm','s2','usgs','bfi','mwh'])map.setPaintProperty(l,'raster-brightness-max',m(4)*WX.map);
+  {const q=Math.max(0,Math.min(1,(el+7)/14)),d=$('pane').style;d.setProperty('--wall',mixC('#1d2026','#cfd3d6',q));d.setProperty('--rim',mixC('#2c3037','#b9bec2',q));d.setProperty('--edge',mixC('#121419','#8d9399',q))}   // cabin lights down after dark
   map.setPaintProperty('shade','hillshade-illumination-direction',Math.round(az)%360);
   const col=new THREE.Color(A[5]).lerp(new THREE.Color(B[5]),f),e=Math.max(el,3)*DEG,a=az*DEG;
   map.setLight({anchor:'map',position:[1.5,az,90-Math.max(el,3)],color:'#'+col.getHexString(),intensity:.45*m(4)});
@@ -582,6 +586,7 @@ function placeShadow(ll,alt){
 const city={scene:new THREE.Scene(),state:0,near:false,mats:[],haze:{uHaze:{value:new THREE.Color(0xdfe8f2)},uK:{value:1},uD:{value:14000}}};
 {const a=new THREE.HemisphereLight(0xf2f6ff,0x8f9488,1.5),d=new THREE.DirectionalLight(0xffffff,2.2);city.scene.add(a,d,d.target);LIGHTS.push([a,d])}
 // distance haze: the camera sits inside the projection matrix here, so three's own fog cannot work; use w instead
+const mwh={o:[-119.318,47.208],scene:new THREE.Scene(),state:0,show:false};
 const hazy=m=>{m.onBeforeCompile=q=>{Object.assign(q.uniforms,city.haze);
   q.vertexShader=q.vertexShader.replace('void main() {','varying float vW;\nvoid main() {').replace('#include <project_vertex>','#include <project_vertex>\nvW=gl_Position.w;');
   q.fragmentShader=q.fragmentShader.replace('void main() {','varying float vW;uniform vec3 uHaze;uniform float uK,uD;\nvoid main() {')
@@ -627,7 +632,7 @@ async function loadCity(){
     d.near.forEach((r,i)=>build(r,false,i));await new Promise(r=>setTimeout(r));d.far.forEach((r,i)=>build(r,true,i));
     for(const b of bags.values()){const q=new THREE.BufferGeometry();q.setAttribute('position',b.at=new THREE.Float32BufferAttribute(b.p,3));q.setAttribute('normal',new THREE.Float32BufferAttribute(b.n,3));
       q.setAttribute('uv',new THREE.Float32BufferAttribute(b.uv,2));q.setAttribute('color',new THREE.Float32BufferAttribute(b.c,3));city.scene.add(new THREE.Mesh(q,M[b.k]))}
-    city.o=d.o;city.state=2;airfield.build(THREE,d.o,demAt,hazy(new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}))).then(f=>{city.field=f;city.scene.add(f.scene);map.triggerRepaint()}).catch(e=>{city.bare=1;console.warn('airfield',e)});sunAt=-1e9;if(pts.length)setT(t);
+    city.o=d.o;city.state=2;airfield.bfi.build(THREE,d.o,demAt,hazy(new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}))).then(f=>{city.field=f;city.scene.add(f.scene);map.triggerRepaint()}).catch(e=>{city.bare=1;console.warn('airfield',e)});sunAt=-1e9;if(pts.length)setT(t);
   }catch(e){city.state=3}
 }
 // takes away the buildings that stand between the camera and the plane in a film scene; no sights = put all back.
@@ -649,6 +654,9 @@ function placeCity(ll,alt){                              // which buildings to s
   const near=Math.hypot(ll[1]-47.53,(ll[0]+122.302)*.675)<.25;
   if(near&&!city.state&&alt<4500)loadCity();
   city.show=near&&city.state===2&&alt<5000;
+  const lake=Math.hypot(ll[1]-mwh.o[1],(ll[0]-mwh.o[0])*.68)<.35&&alt<6000;
+  if(lake&&!mwh.state){mwh.state=1;airfield.mwh.build(THREE,mwh.o,demAt).then(f=>{mwh.field=f;mwh.scene.add(f.scene);map.triggerRepaint()}).catch(()=>{})}
+  mwh.show=lake&&!!mwh.field;
   const plain=(!near||city.state===3)&&!((film||cine)&&alt>700&&alt<2500);   // over high ground the map engine lets them float in close-ups
   if(city.plain!==plain&&map.getLayer('buildings')){city.plain=plain;map.setLayoutProperty('buildings','visibility',plain?'visible':'none')}
 }
@@ -669,6 +677,8 @@ function realCamera(F){
   const P=planeCam.projectionMatrix.multiplyMatrices(F,planeCam.matrixWorld).multiplyScalar(k),q=P.elements;q[3]=q[7]=q[15]=0;q[11]=-1;    // exactly -1: how three spots a perspective
   planeCam.projectionMatrixInverse.copy(P).invert();return planeCam;
 }
+const lampsFor=F=>{const cv=map.getCanvas(),P=camera.projectionMatrix,e=realCamera(P).matrixWorld.elements,w=airAt(t);
+  F.set({eye:new THREE.Vector3(e[12],e[13],e[14]),f:cv.height/2/Math.tan(map.getVerticalFieldOfView()*DEG/2),px:cv.height/map.getContainer().clientHeight,sun:sunEl,cloud:1-WX.sun,time:t,wind:w&&[w[1],w[2]],far:city.haze.uD.value})};
 let renderer=null,trackOrigin=null,trackLine=null,trackFull=null,curtain=null,planeAt=null;
 map.on('load',()=>map.addLayer({id:'three',type:'custom',renderingMode:'3d',
   onAdd(m,gl){renderer=new THREE.WebGLRenderer({canvas:m.getCanvas(),context:gl,antialias:true});renderer.autoClear=false;
@@ -680,9 +690,9 @@ map.on('load',()=>map.addLayer({id:'three',type:'custom',renderingMode:'3d',
     const cv=map.getCanvas();renderer.setViewport(0,0,cv.width,cv.height);   // the canvas may have been resized
     if(city.show){city.haze.uK.value=40075016.686*Math.cos(47.53*DEG)/(512*2**map.getZoom());
       camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(city.o,0)));
-      const F=city.field;if(F){const P=camera.projectionMatrix,e=realCamera(P).matrixWorld.elements,h=map.getContainer().clientHeight,w=airAt(t);
-        F.set({eye:new THREE.Vector3(e[12],e[13],e[14]),f:cv.height/2/Math.tan(map.getVerticalFieldOfView()*DEG/2),px:cv.height/h,sun:sunEl,cloud:1-WX.sun,time:t,wind:w&&[w[1],w[2]],far:city.haze.uD.value})}
+      if(city.field)lampsFor(city.field);
       renderer.render(city.scene,camera)}
+    if(mwh.show){camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(mwh.o,0)));lampsFor(mwh.field);renderer.render(mwh.scene,camera)}
     if(trackOrigin){camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(trackOrigin,0)));renderer.render(trackScene,camera)}
     if(planeAt){camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(planeAt.ll,planeAt.alt)));WX.back();placeShadow(planeAt.ll,planeAt.alt);placeGlow(camera.projectionMatrix);envSky.cloud=1-WX.sun;updateEnv();
       const P=camera.projectionMatrix;renderer.render(planeScene,realCamera(P));camera.projectionMatrix=P;WX.front()}
@@ -979,6 +989,7 @@ async function useLeg(i){
   if(c.length===3&&c.every(Number.isFinite)){Object.assign(cam,{ang:c[0],elev:c[1],dist:c[2]});setT(t)}
   if($('view').value==='free'&&mv.length===5&&mv.every(Number.isFinite))
     map.jumpTo({center:[mv[0],mv[1]],zoom:mv[2],bearing:mv[3],pitch:mv[4]});
+  {const g=airfield.season(new Date(pts[0].t*1000).getMonth());if(g!==airfield.green){airfield.green=g;map.getSource('bfi')?.setTiles(['field://bfi/{z}/{x}/{y}?'+g])}}
   drawProfile();$('arr').hidden=!canArrive();$('film').hidden=!filmShots().length;
   if(q.get('highlights')&&filmShots().length)playFilm();else if(q.get('arrive')&&canArrive())arrive();
   atcInfo();
@@ -1634,7 +1645,7 @@ map.on('click',()=>{if(document.body.classList.contains('more'))setMore(false)})
 
 // ---- ground style and shadows (remembered on this device) -------------------------------------
 function setBase(sat){
-  for(const [l,on] of[['osm',!sat],['s2',sat],['usgs',sat],['bfi',sat]])map.setLayoutProperty(l,'visibility',on?'visible':'none');
+  for(const [l,on] of[['osm',!sat],['s2',sat],['usgs',sat],['bfi',sat],['mwh',sat]])map.setLayoutProperty(l,'visibility',on?'visible':'none');
   map.setPaintProperty('shade','hillshade-exaggeration',sat?.15:.35);
   TRACK.done=sat?0x8fd0ff:0x0039a6;TRACK.all=sat?0xd5e6ff:0x8aa0c0;
   trackLine?.material.color.set(TRACK.done);trackFull?.material.color.set(TRACK.all);curtain?.material.color.set(TRACK.done);
@@ -1850,6 +1861,20 @@ async function setShot(me,sh,[min,max]){
     await poll(()=>map.areTilesLoaded()&&city.state!==1&&(city.state!==2||city.field||city.bare),min,max);if(gone())return;
     clearView(sh.fix&&Array.from({length:12},(_,i)=>{const q=stateAt(sh.a+(sh.b-sh.a)*i/11);return [me.spot,Math.max(floor,elevAt(me.spot)??0)+5,[q.lon,q.lat],q.h]}));
 }
+// keeps the picture on screen while the next scene gets ready behind it
+function holdPicture(){
+  return new Promise(done=>{const c=map.getCanvas(),h=$('hold');let ok=0;const take=()=>{if(ok)return;ok=1;try{h.width=c.width;h.height=c.height;const g=h.getContext('2d');g.drawImage(c,0,0);if(!$('deck').hidden)g.drawImage($('deck'),0,0,h.width,h.height);h.hidden=false;h.classList.add('on')}catch(e){}done()};
+    map.once('render',take);map.triggerRepaint();setTimeout(()=>{ok=1;done()},700)});
+}
+let holdOff=0;
+function letGo(now){const h=$('hold');h.classList.remove('on');clearTimeout(holdOff);if(now)h.hidden=true;else holdOff=setTimeout(()=>h.hidden=true,600)}
+// fetches the ground pictures around the next scene while this one plays, so that the browser has them at hand
+function fetchAhead(sh){
+  const p=stateAt(sh.t),low=p.h<2500,la=p.lat*DEG,X=(p.lon+180)/360,Y=(1-Math.asinh(Math.tan(la))/Math.PI)/2,L=[];
+  for(const [id,Z] of[['s2',low?[12,14]:[9,11]],['usgs',low?[13,15]:[10,12]],['dem',low?[12,13]:[9,11]]]){const u=map.getSource(id)?.tiles?.[0]?.replace(/^usgs:/,'https:');if(!u)continue;
+    for(const z of Z){const x=Math.floor(X*2**z),y=Math.floor(Y*2**z);for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)L.push(u.replace('{z}',z).replace('{x}',x+i).replace('{y}',y+j))}}
+  (async()=>{while(L.length&&film)await Promise.all(L.splice(0,6).map(u=>fetch(u).then(r=>r.blob()).catch(()=>{})))})();
+}
 async function playFilm(){
   const shots=filmShots();if(!shots.length)return;
   endArrive();pause();
@@ -1858,28 +1883,26 @@ async function playFilm(){
   veil.children[0].textContent=pts.find(p=>p.cs)?.cs||info.reg||'Flight';
   veil.children[1].textContent='Highlights · '+new Date(pts[0].t*1000).toLocaleDateString('en-US',{timeZone:TZ,weekday:'long',month:'long',day:'numeric'});
   for(const [i,sh] of shots.entries()){
-    if(i){veil.classList.add('on');await wait(300);if(gone())return}
-    cap.classList.remove('on');
-    await setShot(me,sh,i?[450,3000]:[1700,5000]);if(gone())return;
+    cap.classList.remove('on');if(i){await holdPicture();if(gone())return letGo(1)}
+    await setShot(me,sh,i?[250,3200]:[1700,5000]);if(gone())return;
     cap.children[0].textContent=sh.title;cap.children[1].textContent=sh.sub.filter(Boolean).join(' · ');
-    veil.classList.remove('on');cap.classList.add('on');
+    veil.classList.remove('on');letGo();cap.classList.add('on');if(shots[i+1])setTimeout(()=>{if(!gone())fetchAhead(shots[i+1])},i?300:1500);
     await new Promise(done=>{let last=performance.now();const step=now=>{
       if(gone())return done();
       const dt=Math.min(.12,Math.max(0,(now-last)/1000));last=now;const u=me.u=Math.min(1,me.u+dt/sh.len);
       const was=t;easeDt=dt;setT(sh.a+(sh.b-sh.a)*u);easeDt=0;alerts(was,t);
       if(sndLive()){snd.mus.level(jetLevel(shots,i,u));if((1-u)*sh.len<.4)snd.jet.quiet();else snd.jet.set(shotSound(sh,u,me.spot));if(sh.title==='Landing'&&was<MV.td&&t>=MV.td)snd.jet.hit('touch')}
-      if((1-u)*sh.len<.35)veil.classList.add('on');
       u<1?requestAnimationFrame(step):done()};requestAnimationFrame(step)});
     if(gone())return;
     if(!i)veil.children[0].textContent=veil.children[1].textContent='';
   }
-  await wait(250);if(gone())return;
-  const on=canArrive();endFilm(on);
-  if(on){snd.mus?.level(.3);snd.mus?.settle();veil.classList.add('on');arrive();setTimeout(()=>veil.classList.remove('on'),500)}
+  const on=canArrive();if(on){await holdPicture();if(gone())return letGo(1)}
+  endFilm(on);
+  if(on){snd.mus?.level(.3);snd.mus?.settle();arrive();setTimeout(letGo,700)}
 }
 function endFilm(keep){
   if(!film)return;const f=film;film=null;map.setVerticalFieldOfView(36.87);map.setMaxPitch(inView&&inView===f.view?120:85);if(!keep)sndStop();clearView();Object.assign(cam,f.cam);$('view').value=f.view;handlers();
-  $('veil').classList.remove('on');$('cap').classList.remove('on');for(const e of $('veil').children)e.textContent='';
+  if(!keep)letGo(1);$('veil').classList.remove('on');$('cap').classList.remove('on');for(const e of $('veil').children)e.textContent='';
   if(!keep){document.body.classList.remove('cine');map.resize();if(pts.length){setT(t);drawProfile()}}
 }
 $('film').onclick=()=>playFilm();
@@ -1900,7 +1923,7 @@ if(new URLSearchParams(location.search).get('video'))window.replayVideo={get dbg
     return L.map(x=>({title:x.title||'Arrival',sub:x.sub?.join(' · ')||'',frames:Math.round(x.sec*fps)}))},
   // draws frame k of scene i; scenes must be stepped in order from their first frame
   async frame(i,k){
-    const v=video,sh=v.L[i],N=Math.round(sh.sec*v.fps),T=k/v.fps,fresh=v.cur!==i,cap=$('cap'),edge=Math.min(1,(T+.02)/.25,(N-k)/v.fps/.25);
+    const v=video,sh=v.L[i],N=Math.round(sh.sec*v.fps),T=k/v.fps,fresh=v.cur!==i,cap=$('cap'),edge=Math.min(1,(T+.02)/.12,(N-k)/v.fps/.12);
     if(fresh){v.cur=i;
       if(sh.arrive){film=null;map.setVerticalFieldOfView(36.87);map.setMaxPitch(85);Object.assign(cam,{ang:215,elev:8,dist:300});cap.style.opacity=0;arrive();while(!cine?.trk&&cine?.trk!==0)await wait(100)}
       else{endArrive();document.body.classList.add('cine');map.resize();film={cam:{...cam},view:'chase',aim(){}};await setShot(film,sh,[1500,15000]);cap.children[0].textContent=sh.title;cap.children[1].textContent=sh.sub.filter(Boolean).join(' · ')}}
