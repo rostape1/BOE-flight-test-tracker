@@ -105,3 +105,8 @@ with text-to-speech. Other spoken alerts use the browser's built-in voice.
 ## Moses Lake up close
 `mwh/` holds aerial photo tiles (USGS NAIP, public domain) cut to the shape of runway 14L/32R and its approach; `airfield.js` paints the runway markings
 and lights over them, as at Boeing Field. Grass at Boeing Field is turned green in the wet months, because the photo is from a dry summer.
+
+## Flight list
+The home page lists every saved flight once, newest first; the buttons above it (or a tap on a plane) narrow it down. Links: `#BOE003`, `#video`, `#flights`.
+The few words about each flight come from `scripts/add_moments.mjs`, which runs the 3D replay's own code after each fetch and writes `best` and `film` into
+`flights/index.json`. Run it with `--force` after changing how the replay finds moments.

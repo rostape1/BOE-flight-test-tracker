@@ -40,12 +40,6 @@ h1{font-size:24px;line-height:1.1;margin:0;font-weight:700;letter-spacing:.01em}
 a{color:var(--gnd)}
 a:focus-visible,.strip:focus-visible{outline:2px solid var(--warn);outline-offset:-2px}
 
-.radio{display:grid;gap:2px;padding:14px 18px;border-bottom:1px solid var(--line);font-size:14px}
-.radio a{font-weight:700}#vlist ul{list-style:none;margin:2px 0 0;padding:0;display:grid;gap:2px}#vlist h3{margin:12px 0 0;font-size:13px;color:var(--ink)}#vlist summary{cursor:pointer;padding:8px 0;font-size:14px}#vlist li{display:flex;flex-wrap:wrap;gap:0 16px;align-items:center}#vlist span{color:var(--ink);font-size:14px;min-width:186px}#vlist a{white-space:nowrap;padding:8px 0}.radio span{color:var(--dim);font-size:12px}
-h2{font:700 13px var(--mono);color:var(--dim);margin:18px 18px 6px;letter-spacing:.06em}
-#log{list-style:none;margin:0 0 18px;padding:0 18px;font:12px/1.5 var(--mono);color:var(--dim)}
-#log li{padding:3px 0}#log time{color:var(--ink);margin-right:8px}
-
 /* radar symbol + data tag */
 .plane{background:none;border:0}
 .sym{position:relative;width:24px;height:24px}
@@ -79,9 +73,29 @@ h1{font-size:26px}
 .bar{border-radius:0 3px 3px 0}
 .tag{color:#0039a6!important;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}
 .tag::before{border-color:#0039a6}
-h2{color:var(--dim)}#log time{color:var(--ink)}
 .leaflet-control-attribution{background:rgba(255,255,255,.85)!important}
 a{color:#0039a6}
+
+/* the four planes: one line each, more when flying */
+.strip{grid-template-columns:6px auto 1fr auto;grid-template-areas:"bar cs foot st" "bar data data data";padding:9px 18px 9px 0;align-items:baseline}
+.cs{font-size:16px}.foot{font-size:13px;color:var(--dim)}.strip[aria-pressed=true]{background:#eaf2fd}.strip[aria-pressed=true] .bar{background:#5fa8ff}
+.strip.absent .st{font-weight:400}
+/* every flight once, newest first */
+#list{padding:0 0 6px}#list h2{font:700 19px "B612",system-ui,sans-serif;color:var(--ink);letter-spacing:0;margin:20px 18px 10px;scroll-margin-top:10px}
+#pick{display:flex;flex-wrap:wrap;gap:6px;padding:0 18px 4px}
+#pick button,#all{font:700 14px var(--mono);min-height:40px;padding:0 9px;border:1px solid #b9c6da;border-radius:20px;background:#fff;color:var(--ink);cursor:pointer}
+#pick button[aria-pressed=true]{background:#0039a6;border-color:#0039a6;color:#fff}
+#rows h3{font-size:13px;font-weight:700;color:var(--dim);margin:16px 18px 2px}#rows p{margin:14px 18px;color:var(--dim)}
+#rows details{border-bottom:1px solid var(--line)}#rows summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:auto 1fr auto;gap:0 12px;padding:9px 18px;align-items:baseline}
+#rows summary::-webkit-details-marker{display:none}#rows summary:hover{background:#f5f8fc}
+#rows summary b{font:700 15px var(--mono)}#rows summary .w{font-size:14px}#rows summary .m{grid-column:2/4;font-size:14px;color:var(--dim)}
+#rows summary i{width:8px;height:8px;border:solid var(--dim);border-width:0 2px 2px 0;transform:rotate(45deg) translateY(-3px);justify-self:end}#rows details[open] summary i{transform:rotate(225deg)}
+#rows .go{display:flex;flex-wrap:wrap;gap:8px;padding:2px 18px 14px}
+#rows .go a{font-weight:700;font-size:14px;text-decoration:none;border:1px solid #0039a6;border-radius:6px;padding:9px 13px;line-height:20px}#rows .go a:first-child{background:#0039a6;color:#fff}
+#rows summary:focus-visible,#pick button:focus-visible,#all:focus-visible{outline:2px solid var(--warn);outline-offset:-2px}
+#all{margin:14px 18px 6px}
+footer{padding:12px 18px 24px;font-size:13px;color:var(--dim)}footer p{margin:6px 0;display:flex;flex-wrap:wrap;gap:6px 20px}footer a{padding:6px 0}
+@media(max-width:820px){body.quiet{grid-template-rows:27vh auto}aside{border-right:0}}
 </style>
 </head>
 <body>
@@ -93,11 +107,16 @@ a{color:#0039a6}
     <div id="status">Loading…</div>
   </header>
   <div id="flights"></div>
-  <div class="radio"><a href="https://www.liveatc.net/hlisten.php?mount=kbfi&amp;icao=kbfi" target="_blank" rel="noopener">Listen to Boeing Field tower ↗</a><span>Live ATC radio on LiveATC.net (audio only)</span></div>
-  <div class="radio"><a href="replay3d.html">Replay past flights in 3D →</a><span>Watch a recorded flight fly again, or <a href="replay.html">use the flat map</a></span></div>
-  <div class="radio" id="vids" hidden><b>✨ Highlights</b><span>Short 3D films of each flight, made from the actual recorded flight data. If there's a steep turn, a dive or a low pass, we make a video you can download too.</span><div id="vlist"></div></div>
-  <h2>Log</h2>
-  <ul id="log"></ul>
+  <section id="list" hidden>
+    <h2 id="lh">Flights</h2>
+    <div id="pick" role="group" aria-label="Show"></div>
+    <div id="rows"></div>
+    <button id="all" type="button" hidden></button>
+  </section>
+  <footer>
+    <p>Replays, films and videos are made from the actual recorded flight data. Turn angles are estimates.</p>
+    <p><a href="https://www.liveatc.net/hlisten.php?mount=kbfi&amp;icao=kbfi" target="_blank" rel="noopener">Boeing Field tower radio ↗</a><a href="replay.html">Flat map replay</a></p>
+  </footer>
 </aside>
 <div id="map"></div>
 
@@ -128,21 +147,31 @@ const link=ac=>ac?.hex?`https://globe.adsb.lol/?icao=${ac.hex}`:'';
 const AIRCRAFT={B778:'777-8 (777X)',B779:'777-9 (777X)',B37M:'737 MAX 7',B38M:'737 MAX 8',B39M:'737 MAX 9',B3XM:'737 MAX 10',
   B788:'787-8',B789:'787-9',B78X:'787-10',B748:'747-8',B77W:'777-300ER',B77L:'777-200LR / 777F',B772:'777-200',B763:'767-300',B764:'767-400',B762:'767-200'};
 // last flight in the saved history (flights/index.json), for planes that are not transmitting now
-// short scraps of a flight have no film
-const film=x=>x.end-x.start>=1800?`replay3d.html?f=${encodeURIComponent(x.file)}&highlights=1`:'';
-const LAST={};let VID={};
+const LAST={};let VID={},updated=0;
 const TZ={timeZone:'America/Los_Angeles'};                   // Seattle time, wherever the page is opened
 const day=t=>new Date(t*1000).toLocaleDateString('en-US',{...TZ,weekday:'short',month:'short',day:'numeric'});
 const hm=(t,z)=>new Date(t*1000).toLocaleTimeString('en-US',{...TZ,hour:'numeric',minute:'2-digit',...(z?{timeZoneName:'short'}:{})});
 fetch('flights/index.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
   for(const x of (d?.flights||d||[]))if(x.cs&&x.end&&!(LAST[x.cs]?.end>x.end))LAST[x.cs]=x;
   render();
-  const all=(d?.flights||d||[]).filter(x=>x.cs&&x.start&&film(x));
-  const row=x=>`<li><span>${esc(x.cs)} · ${esc(day(x.start).replace(/^\w+, /,""))}, ${esc(hm(x.start))}</span><a href="${film(x)}">Watch</a>${VID[x.file]?`<a href="${esc(VID[x.file])}">Download</a>`:''}</li>`,rows=a=>`<ul>${a.map(row).join('')}</ul>`;
-  // every flight with a finished video (the older ones folded away), then the latest flights without one
-  const list=()=>{const v=all.filter(x=>VID[x.file]),r=all.filter(x=>!VID[x.file]).slice(0,v.length?3:5);
-    $('vlist').innerHTML=(v.length?`<h3>Videos to download</h3>${rows(v.slice(0,5))}${v.length>5?`<details><summary>Older videos (${v.length-5})</summary>${rows(v.slice(5))}</details>`:''}<h3>Latest flights without a video</h3>`:'')+rows(r);$('vids').hidden=!all.length};
-  list();flightVideos().then(v=>{VID=v;list();render()})}).catch(()=>{});
+  ALL=(d?.flights||d||[]).filter(x=>x.cs&&x.start).sort((x,y)=>y.start-x.start);
+  list();if(/^#(flights|video|BOE\d+)$/.test(location.hash)&&location.hash!=='#')$('lh').scrollIntoView();
+  flightVideos().then(v=>{VID=v;list()})}).catch(()=>{});
+// ---- the flight list: every flight once. SHOW = '' (all), a plane, or 'video'; kept in the address so that Back returns to it
+let ALL=[],full=false,SHOW=/^#(video|BOE00[1-4])$/.test(location.hash)?location.hash.slice(1):'';
+const took=s=>{const m=Math.round(s/60);return m<60?m+' min':Math.floor(m/60)+' h'+(m%60?' '+m%60+' min':'')};
+function list(){
+  const open=new Set([...$('rows').querySelectorAll('details[open]')].map(e=>e.dataset.f)),L=ALL.filter(x=>!SHOW||(SHOW==='video'?VID[x.file]:x.cs===SHOW)),n=full?L.length:12;
+  $('pick').innerHTML=[['','All'],...F.map(f=>[f.name,f.name.slice(3)]),['video','Videos']].map(([k,t])=>`<button type="button" data-k="${k}" aria-pressed="${k===SHOW}"${/^BOE/.test(k)?` aria-label="${k}"`:''}>${t}</button>`).join('');
+  let last='';$('rows').innerHTML=L.slice(0,n).map(x=>{
+    const d=day(x.start),f=encodeURIComponent(x.file),u=`replay3d.html?f=${f}`,v=VID[x.file],go=[[u,'Replay'],x.film>1&&[u+'&story=1','Flight story'],(x.film??(x.end-x.start>=1800))&&[u+'&highlights=1','Highlights'],v&&[v,'Download video']].filter(Boolean);
+    return (d!==last?`<h3>${esc(last=d)}</h3>`:'')+`<details data-f="${esc(x.file)}"${open.has(x.file)?' open':''}><summary><b>${esc(x.cs)}</b><span class="w">${esc(hm(x.start))}, ${took(x.end-x.start)}</span><i></i><span class="m">${esc(x.best||'')}${v?(x.best?' · ':'')+'video':''}</span></summary><div class="go">${go.map(([h,t])=>`<a href="${esc(h)}">${t}</a>`).join('')}</div></details>`}).join('')
+    ||`<p>${SHOW==='video'?'No videos yet.':'No flights saved for this plane yet.'}</p>`;
+  $('all').hidden=L.length<=n;$('all').textContent=`Show all ${L.length} flights`;$('list').hidden=!ALL.length;
+}
+function show(k){SHOW=k;full=false;history.replaceState(null,'',k?'#'+k:location.pathname+location.search);list();render()}
+$('pick').onclick=e=>{const b=e.target.closest('button');if(b){show(b.dataset.k);$('pick').querySelector(`[data-k="${SHOW}"]`).focus()}};
+$('all').onclick=()=>{full=true;list()};
 const col=f=>f.state==='ground'?'var(--gnd)':'var(--air)';
 
 const icon=(f,stale,left)=>L.divIcon({className:'plane',iconSize:[24,24],iconAnchor:[12,12],
@@ -150,12 +179,13 @@ const icon=(f,stale,left)=>L.divIcon({className:'plane',iconSize:[24,24],iconAnc
   <div class="tag">${f.name}<br>${tagAlt(f.ac?.alt_baro)}</div></div>`});
 
 function render(){
+  const quiet=!!updated&&F.every(f=>!pos(f.ac));if(document.body.classList.contains('quiet')!==quiet){document.body.classList.toggle('quiet',quiet);map.invalidateSize()}   // nothing to see on the map: leave more room for the list
   $('flights').innerHTML=F.map(f=>{
     const ac=f.ac,last=LAST[f.name],st={air:'AIRBORNE',ground:'ON GROUND',absent:'NOT FLYING',unknown:'…'}[f.state];
     const data=ac?[['ALT',alt(ac.alt_baro)],['GROUND SPEED',ac.gs!=null?Math.round(ac.gs)+' kt ('+Math.round(ac.gs*1.15078)+' mph)':'—'],['HDG',hdg(ac.track)],['AIRCRAFT',AIRCRAFT[ac.t]||'—'],['CODE',ac.t],['REG',ac.r]]
       .map(([k,v])=>`<span><span class="k">${k}</span>${esc(v||'—')}</span>`).join(''):'';
-    const foot=!ac&&f.state==='absent'&&last?`<span>Last flew ${esc(day(last.start))}, ${esc(hm(last.start))} to ${esc(hm(last.end,1))}</span><a href="replay3d.html?f=${encodeURIComponent(last.file)}">Replay →</a>${film(last)?`<a href="${film(last)}">✨ Highlights</a>`:''}${VID[last.file]?`<a href="${esc(VID[last.file])}">Video ↓</a>`:''}`:ac?[f.seenAt?'Seen '+esc(clock(f.seenAt)):'',ac.hex&&f.state==='air'?`<a href="${link(ac)}" target="_blank" rel="noopener">Live track ↗</a>`:''].filter(Boolean).join(''):'';
-    return `<div class="strip ${f.state}" data-n="${f.n}" tabindex="0"><span class="bar"></span><span class="cs">${f.name}</span>
+    const foot=!ac&&f.state==='absent'&&last?'Last flew '+esc(day(last.start)):'';
+    return `<div class="strip ${f.state}" data-n="${f.n}" tabindex="0" role="button" aria-pressed="${SHOW===f.name}" title="Show this plane's flights"><span class="bar"></span><span class="cs">${f.name}</span>
       <span class="st">${st}</span><div class="data">${data}</div><div class="foot">${foot}</div></div>`}).join('');
   const placed=[];
   for(const f of F){
@@ -168,15 +198,12 @@ function render(){
     else{f.mk.setLatLng(p).setIcon(icon(f,stale,left));f.ln.setLatLngs(f.trail)}
   }
 }
-const focus=el=>{const f=F[el.dataset.n-1],p=pos(f.ac);if(p)map.setView(p,Math.max(map.getZoom(),10))};
+const focus=el=>{const f=F[el.dataset.n-1],p=pos(f.ac);show(SHOW===f.name?'':f.name);$('flights').querySelector(`[data-n="${f.n}"]`)?.focus({preventScroll:true});if(p)map.setView(p,Math.max(map.getZoom(),10))};
 $('flights').addEventListener('click',e=>{const el=e.target.closest('.strip');if(el&&!e.target.closest('a'))focus(el)});
 $('flights').addEventListener('keydown',e=>{const el=e.target.closest('.strip');if(el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();focus(el)}});
 
-function log(msg){const li=document.createElement('li');const t=document.createElement('time');
-  t.textContent=clock(Date.now());li.append(t,msg);$('log').prepend(li)}
-function where(ac){const p=pos(ac);return p?` ${p[0].toFixed(2)}, ${p[1].toFixed(2)}`:''}
 const ago=t=>{const m=Math.round((Date.now()-t)/60e3);return m<1?'just now':m===1?'1 min ago':m<120?m+' min ago':Math.round(m/60)+' h ago'};
-let updated=0,first=true;
+let first=true;
 
 async function load(){
   try{
@@ -186,11 +213,6 @@ async function load(){
     updated=d._updated*1000;
     for(const f of F){
       const rec=d[f.name]||d[f.old]||{},st=rec.state==='air'||rec.state==='ground'?rec.state:'absent';
-      if(!first&&st!==f.state){
-        if(st==='air')log(`${f.name} airborne${where(rec.ac)}`);
-        else if(st==='ground')log(`${f.name} on ground${where(rec.ac)}`);
-        else if(f.state==='air')log(`${f.name} signal lost`);
-      }else if(first&&st!=='absent')log(`${f.name} ${st==='air'?'airborne':'on ground'}${where(rec.ac)}`);
       if(rec.trail?.length)f.trail=rec.trail.slice();else if(st==='absent'&&f.state!=='absent')f.trail=[];
       f.state=st;f.ac=st==='absent'?null:rec.ac;f.seenAt=(rec.seen_at||0)*1000;
       const p=pos(f.ac);if(st==='air'&&p){const l=f.trail.at(-1);if(!l||l[0]!==p[0]||l[1]!==p[1])f.trail.push(p)}

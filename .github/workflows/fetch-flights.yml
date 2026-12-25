@@ -56,6 +56,10 @@ jobs:
           (cd scripts && npm i -q --no-save --no-package-lock three@0.187.0 && node export_plane.mjs)
           python3 scripts/build_dioramas.py scripts/plane.json ${{ inputs.rebuild_ar && '--rebuild' || '' }}
           rm -rf scripts/plane.json scripts/node_modules
+      - name: Note the best moments
+        # a few words per flight for the list on the home page
+        continue-on-error: true
+        run: node scripts/add_moments.mjs
       - name: Save and publish
         env:
           GH_TOKEN: ${{ github.token }}

@@ -110,6 +110,7 @@ body.cine #hide,body.cine #base,body.cine .maplibregl-control-container{opacity:
   #card .hd{margin-bottom:8px}#card .hd img{width:36px;height:36px}#card h2{font-size:16px}#card dl{grid-template-columns:repeat(3,1fr);gap:7px 10px;padding-top:9px}#card dd{font-size:14px}#card dt{font-size:10.5px}#card .bt{margin-top:10px}}
 @media(prefers-reduced-motion:reduce){.bar,#card,#card dl div{transition:none}}
 a.vid{display:inline-block;font:700 13px var(--mono);border:1px solid var(--blue);border-radius:4px;padding:6px 10px;color:var(--blue);background:#fff;text-decoration:none;white-space:nowrap}a.vid[hidden]{display:none}
+.hop{display:inline-flex;align-items:center;gap:8px}.hop button{font-size:22px;line-height:1;min-width:42px;min-height:40px;padding:0}.hop button:disabled{opacity:.4}#which{font:700 14px var(--mono);color:#fff;white-space:nowrap}.pick>#flight{display:none}#tolist{font-weight:700;padding:8px 0}
 </style>
 </head>
 <body>
@@ -119,7 +120,9 @@ a.vid{display:inline-block;font:700 13px var(--mono);border:1px solid var(--blue
   <a href="./">← Live map</a>
   <a href="replay.html" id="to2d">2D view →</a>
   <div class="pick">
-    <select id="flight" aria-label="Flight"><option value="">Choose a flight…</option></select>
+    <span class="hop"><button type="button" id="older" title="The flight before this one" aria-label="Earlier flight" disabled>‹</button><span id="which">Choose a flight</span><button type="button" id="newer" title="The flight after this one" aria-label="Later flight" disabled>›</button></span>
+    <a href="./#flights" id="tolist">All flights</a>
+    <select id="flight" hidden aria-label="Flight"><option value="">Choose a flight…</option></select>
     <select id="leg" aria-label="Part of the day" hidden></select>
     <a id="ar" rel="ar" hidden style="color:#fff;font:700 13px var(--mono);border:1px solid #cfe0ff;border-radius:4px;padding:6px 10px;text-decoration:none"><img alt="" width="1" height="1" style="display:none">View in AR</a>
     <label class="file">Open file…<input type="file" id="file" accept=".json,.gz,application/json,application/gzip"></label>
@@ -2052,8 +2055,14 @@ try{if(localStorage.getItem('replay3d-min'))setMin(true)}catch(e){}
   // flights that have a highlights video: mark them in the list, and offer the one of the flight that is open
   flightVideos().then(v=>{for(const o of $('flight').options)if(v[o.value])o.textContent='🎥 '+o.textContent;
     const show=()=>{const u=v[$('flight').value];$('vid').hidden=!u;if(u)$('vid').href=u};show();$('flight').addEventListener('change',show)});
+  // the menu itself is hidden: arrows go to the flight before or after, and the home page has the whole list
+  const hop=()=>{const f=FL[sel.value],i=sel.selectedIndex;$('which').textContent=f?`${f.cs} · ${new Date(f.start*1000).toLocaleString('en-US',{timeZone:TZ,month:'short',day:'numeric'})}, ${clock(f.start)}`:sel.value?sel.selectedOptions[0].textContent:'Your file';
+    $('older').disabled=i<0||i>=sel.options.length-1;$('newer').disabled=i<2};
+  const move=d=>{sel.selectedIndex+=d;sel.dispatchEvent(new Event('change'));hop()};$('older').onclick=()=>move(1);$('newer').onclick=()=>move(-1);
+  $('file').addEventListener('change',()=>setTimeout(hop,600));
   const pick=want||(sel.options.length>1?sel.options[1].value:'');
   if(pick&&/^[\w.-]+$/.test(pick)){sel.value=pick;if(new URLSearchParams(location.search).get('f')!==pick)history.replaceState(null,'','?f='+encodeURIComponent(pick));loadUrl('flights/'+pick)}
+  hop();
 })();
 </script>
 </body>
