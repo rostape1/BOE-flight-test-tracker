@@ -82,6 +82,10 @@ the cockpit), the approach from the cockpit, landing,
 then the arrival scene. `&highlights=1` in a link starts it. Buildings standing between the camera and the plane are left out of
 the film shots. Bank angles and G are estimates from the track, marked "est.", and can be too high where positions are rough.
 
+**⏩ Flight story** plays the whole flight in about three minutes (`storyShots` and `route` in `replay3d.html`): it rushes along the route from high up
+and swoops down, slowing, for up to seven moments. Link: `?f=FLIGHT&story=1`. Flights without a recorded takeoff, landing or moment have no story.
+Between film scenes the last picture stays on screen while the next one loads.
+
 The film and the arrival scene have sound (`sound.js`): jet, wind, touchdown and door noises made in the browser from noise and tones,
 following the plane's real distance and speed. They are not recordings of the 777X. The music is written and
 played by the same file, growing with the film. Browsers allow sound only after a tap. The MP4s stay
@@ -97,3 +101,7 @@ arrival card then show a download link (`videos.js`). The satellite pictures are
 
 `sounds/bank-angle.mp3` (the 3D replay's "Bank angle, bank angle" alert) was made by the site owner
 with text-to-speech. Other spoken alerts use the browser's built-in voice.
+
+## Moses Lake up close
+`mwh/` holds aerial photo tiles (USGS NAIP, public domain) cut to the shape of runway 14L/32R and its approach; `airfield.js` paints the runway markings
+and lights over them, as at Boeing Field. Grass at Boeing Field is turned green in the wet months, because the photo is from a dry summer.
