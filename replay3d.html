@@ -875,12 +875,17 @@ handlers();
   el.addEventListener('pointermove',e=>{if(!(follow()||inside())||!ptrs.has(e.pointerId))return;
     const [x,y]=ptrs.get(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);
     if(inside()){look=[Math.max(-75,Math.min(75,look[0]-(e.clientX-x)*.16)),Math.max(-14,Math.min(25,look[1]+(e.clientY-y)*.12))];redraw();return}
+    // in a film the drag is added to the scene's own camera, until the next scene; the runway scenes keep theirs
+    if(film){const g=film.turn;if(!g)return;if(ptrs.size===1){g[0]-=(e.clientX-x)*.4;g[1]=Math.max(-60,Math.min(75,g[1]+(e.clientY-y)*.25))}
+      else if(ptrs.size===2){const [a,b]=[...ptrs.values()],dd=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)g[2]=Math.max(.5,Math.min(5,g[2]*pinch/dd));pinch=dd}
+      redraw();return}
+    if(cine)return;
     if(ptrs.size===1){cam.ang=(cam.ang-(e.clientX-x)*.4)%360;cam.elev=Math.max(-8,Math.min(75,cam.elev+(e.clientY-y)*.25))}
     else if(ptrs.size===2){const [a,b]=[...ptrs.values()],dd=Math.hypot(a[0]-b[0],a[1]-b[1]);
       if(pinch)cam.dist=Math.max(90,Math.min(6000,cam.dist*pinch/dd));pinch=dd}
     redraw()});
   const up=e=>{ptrs.delete(e.pointerId);pinch=0};el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
-  el.addEventListener('wheel',e=>{if(!follow())return;e.preventDefault();cam.dist=Math.max(90,Math.min(6000,cam.dist*Math.pow(1.0015,e.deltaY)));redraw()},{passive:false});
+  el.addEventListener('wheel',e=>{if(!follow())return;e.preventDefault();if(film){const g=film.turn;if(g){g[2]=Math.max(.5,Math.min(5,g[2]*Math.pow(1.0015,e.deltaY)));redraw()}return}if(cine)return;cam.dist=Math.max(90,Math.min(6000,cam.dist*Math.pow(1.0015,e.deltaY)));redraw()},{passive:false});
   el.style.touchAction='none';}
 
 const FL={};let pts=[],legs=[],info={},t=0,playing=false,lastFrame=0;
@@ -1906,7 +1911,7 @@ function route(W){
     if(!between){v=view(w,soft((f-w.f0)/w.len));brg=(w.hd??s.trk??0)+w.side*v[0]}
     // up high the camera turns slowly from where it left one moment to where the next one begins
     else{const x=(f-w.f1)/(n.f0-w.f1),A=view(w,1),B=view(n,0),p=(w.hd??stateAt(w.t1).trk??0)+w.side*A[0],q=(n.hd??stateAt(n.t0).trk??0)+n.side*B[0];v=x<.5?A:B;brg=p+((q-p)%360+540)%360*soft(x)-180*soft(x)}
-    const D=tall?Math.max(260,v[2]*1.08):v[2]*.85,L=Math.min(Math.exp(pick(far,u)[0])*(tall?1.5:1),between?400*2**(2.4*Math.min(3.6,(n.f0-w.f1)/2)):1e9),d=Math.exp(Math.log(L)+(Math.log(D)-Math.log(L))*c),e=(40+(v[1]-40)*c)*DEG;
+    const D=tall?Math.max(260,v[2]*1.08):v[2]*.85,L=Math.min(Math.exp(pick(far,u)[0])*(tall?1.5:1),between?400*2**(2.4*Math.min(3.6,(n.f0-w.f1)/2)):1e9),d=me.turn[2]*Math.exp(Math.log(L)+(Math.log(D)-Math.log(L))*c),e=Math.max(-8,Math.min(80,40+(v[1]-40)*c+me.turn[1]))*DEG;brg+=me.turn[0];
     // look at the smoothed route, but never so far from the plane that it leaves the picture
     const m=pick(mid,u),ox=m[0]-ll[0]*k*cl,oy=m[1]-ll[1]*k,r=Math.hypot(ox,oy),lim=d*(tall?.09:.17),z=(1-c)*(r>1?lim*Math.tanh(r*Math.min(1,d/L)/lim)/r:0),look=[ll[0]+ox*z/k/cl,ll[1]+oy*z/k],from=offset(look,brg,d*Math.cos(e));
     try{map.jumpTo(map.calculateCameraOptionsFromTo(from,Math.max(alt+d*Math.sin(e),(elevAt(from)||0)+20),look,alt))}catch(q){}};
@@ -1953,7 +1958,7 @@ async function setShot(me,sh,[min,max]){
     const gone=()=>film!==me;
     const e=stateAt(sh.t),here=[e.lon,e.lat],floor=await demAt(...here)??0;if(gone())return;
     const sun=sunPos(sh.t,e.lat,e.lon),lit=Math.cos((sun.az-(e.trk||0)-90)*DEG)>0?1:-1;             // +1 = the right side is in the sun
-    me.in=sh.in||'';map.setMaxPitch(120);if(!sh.in)map.setVerticalFieldOfView(36.87);
+    me.turn=sh.fix||sh.in?null:[0,0,1];me.in=sh.in||'';map.setMaxPitch(120);if(!sh.in)map.setVerticalFieldOfView(36.87);
     me.u=0;const far=map.getContainer().clientWidth<map.getContainer().clientHeight?1.55:1;           // stand further back on an upright phone
     if(sh.fix){const spot=offset(offset(here,e.trk||0,sh.fix[0]*far),(e.trk||0)+90*lit,sh.fix[1]);me.spot=spot;        // standing beside the runway
       // like the spotter view: a zoom lens that keeps the plane large
@@ -1961,7 +1966,7 @@ async function setShot(me,sh,[min,max]){
         map.setVerticalFieldOfView(Math.max(9,Math.min(far>1?58:44,2*Math.atan((far>1?92:58)/d)/DEG)));try{map.jumpTo(map.calculateCameraOptionsFromTo(spot,y,ll,alt+2*me.u))}catch(x){}}}
     else if(sh.in)me.aim=aimCockpit;
     else if(sh.route)me.aim=(s,ll,alt)=>sh.cam(me,s,ll,alt);
-    else me.aim=(s,ll,alt)=>{const [A,B]=sh.cam,u=me.u,f=u*u*(3-2*u),v=A.map((x,k)=>{const y=x+(B[k]-x)*f;return k<2?y:far>1?Math.max(260,y*1.08):y*.85}),ang=(sh.sun?-lit:1)*v[0],from=offset(ll,(s.trk||0)+ang,v[2]*Math.cos(v[1]*DEG));
+    else me.aim=(s,ll,alt)=>{const [A,B]=sh.cam,u=me.u,f=u*u*(3-2*u),v=A.map((x,k)=>{const y=x+(B[k]-x)*f;return k<2?y:far>1?Math.max(260,y*1.08):y*.85}),g=me.turn,ang=(sh.sun?-lit:1)*v[0]+g[0];v[1]=Math.max(-8,Math.min(80,v[1]+g[1]));v[2]*=g[2];const from=offset(ll,(s.trk||0)+ang,v[2]*Math.cos(v[1]*DEG));
       try{map.jumpTo(map.calculateCameraOptionsFromTo(from,Math.max(alt+v[2]*Math.sin(v[1]*DEG),(elevAt(from)||0)+20),ll,alt))}catch(x){}};
     // behind the dark: move there and let the ground load; near high ground, look straight down first (see arrive)
     setT(sh.a);
@@ -2047,7 +2052,6 @@ if(new URLSearchParams(location.search).get('video'))window.replayVideo={get dbg
     while(!map.areTilesLoaded()&&performance.now()-t0<(fresh?20000:2500)){await wait(40);map.triggerRepaint();await new Promise(r=>map.once('render',r))}
     if(sh.arrive&&fresh)await wait(1500);
   }};
-map.getCanvasContainer().addEventListener('pointerdown',()=>endArrive(),true);
 addEventListener('keydown',e=>{if(e.key==='Escape')endArrive()});
 $('quit').onclick=()=>endArrive();
 
