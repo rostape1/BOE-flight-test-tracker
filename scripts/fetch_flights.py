@@ -3,10 +3,12 @@
 
 The archive (github.com/adsblol/globe_history_YYYY) publishes one release per UTC day, a few GB
 split into parts. This streams it (nothing big is written to disk), keeps only the stretches of
-track flown under a BOE001-BOE004 callsign, and saves each flight as a small gzip file.
+track flown under a BOE001-BOE004 callsign or by one of the four planes themselves (by their ICAO
+address, whatever callsign they use), and saves each flight as a small gzip file.
 
   python3 scripts/fetch_flights.py            # every published day of the last week not yet done
   python3 scripts/fetch_flights.py 2026-12-12 # just that day (redo it)
+  python3 scripts/fetch_flights.py --missed 2026-12-12   # only add flights of that day that are not saved yet
   python3 scripts/fetch_flights.py --tar FILE --date 2026-12-12   # test with a local archive
 """
 import datetime as dt, gzip, io, json, os, re, sys, tarfile, time, urllib.error, urllib.request
@@ -16,6 +18,9 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 FLIGHTS = os.path.join(ROOT, "flights")
 INDEX = os.path.join(FLIGHTS, "index.json")
 CALLSIGN = re.compile(r"^BOE0*([1-4])$")
+# the planes behind the callsigns: a flight under any other callsign, or none, is kept under the plane's own number
+PLANES = {"aa8c98": "BOE001", "aa8c99": "BOE002", "aa8c9a": "BOE003", "aa8c9b": "BOE004"}
+MIN_AIR_S = 300       # without a BOE callsign: at least this long in the air at flying speed (not a taxi test)
 TZ = ZoneInfo("America/Los_Angeles")
 LOOKBACK_DAYS = 7
 GAP_S = 1800          # no position for this long, seen on the ground at either side = a new flight
@@ -75,7 +80,7 @@ class Chain(io.RawIOBase):
 
 
 def traces(fileobj):
-    """Yields (hex, trace dict) for every aircraft in the archive whose file mentions a BOE callsign."""
+    """Yields (hex, trace dict) for every aircraft in the archive that is one of ours or mentions a BOE callsign."""
     seen = 0
     with tarfile.open(fileobj=fileobj, mode="r|*") as tar:
         for m in tar:
@@ -84,18 +89,26 @@ def traces(fileobj):
             seen += 1
             if seen % 20000 == 0:
                 log("  ...%d aircraft checked" % seen)
+            hexid = m.name.rsplit("trace_full_", 1)[1].split(".")[0].lower()
             raw = tar.extractfile(m).read()
             if raw[:2] == b"\x1f\x8b":
                 raw = gzip.decompress(raw)
-            if b'"BOE' not in raw:
+            if hexid not in PLANES and b'"BOE' not in raw:
                 continue
-            yield m.name.rsplit("trace_full_", 1)[1].split(".")[0], json.loads(raw)
+            yield hexid, json.loads(raw)
     log("  %d aircraft in the archive" % seen)
 
 
 # ---- flights --------------------------------------------------------------------------------
-def boe_flights(d):
-    """Splits one aircraft's day into flights and keeps those flown under a BOE001-BOE004 callsign."""
+def flew(leg):
+    """Really in the air: off the ground at flying speed for a few minutes."""
+    up = [e[0] for e in leg if e[3] != "ground" and isinstance(e[4], (int, float)) and e[4] >= 90]
+    return len(up) > 5 and up[-1] - up[0] >= MIN_AIR_S
+
+
+def boe_flights(d, hexid=None):
+    """Splits one aircraft's day into flights: (BOE number, other callsign used or None, points) for each
+    one flown under a BOE001-BOE004 callsign or by one of the four planes."""
     ts = d["timestamp"]
     gnd = lambda e: e[3] == "ground"
     legs, cur, last_t = [], [], None
@@ -113,16 +126,19 @@ def boe_flights(d):
         legs.append(cur)
     out = []
     for leg in legs:
-        cs = None
+        cs = other = None
         for e in leg:
             x = e[8] if len(e) > 8 and isinstance(e[8], dict) else None
-            if x and x.get("flight"):
-                m = CALLSIGN.match(x["flight"].strip())
-                if m:
-                    cs = "BOE%03d" % int(m.group(1))
-                    break
+            name = (x.get("flight") or "").strip() if x else ""
+            m = CALLSIGN.match(name)
+            if m:
+                cs, other = "BOE%03d" % int(m.group(1)), None
+                break
+            other = other or name or None
+        if not cs and hexid in PLANES and flew(leg):
+            cs = PLANES[hexid]
         if cs and any(e[3] != "ground" for e in leg):
-            out.append((cs, [[ts + e[0]] + e[1:] for e in leg]))
+            out.append((cs, other, [[ts + e[0]] + e[1:] for e in leg]))
     return out
 
 
@@ -156,7 +172,7 @@ def load_index():
     return idx
 
 
-def save_flight(idx, hexid, d, cs, points):
+def save_flight(idx, hexid, d, cs, points, other=None):
     t0, t1 = points[0][0], points[-1][0]
     start = dt.datetime.fromtimestamp(t0, TZ)
     air = [p for p in points if p[3] != "ground"]
@@ -171,6 +187,9 @@ def save_flight(idx, hexid, d, cs, points):
         start = dt.datetime.fromtimestamp(t0, TZ)
         os.remove(os.path.join(FLIGHTS, prev["file"]))
         idx["flights"].remove(prev)
+        # one flight, one name: the BOE callsign may only show on one side of midnight
+        if other is None or not prev.get("as"):
+            cs, other = (prev["cs"] if other else cs), None
         air = [p for p in points if p[3] != "ground"]
     name = "%s_%s_%s.json.gz" % (start.strftime("%Y-%m-%d"), cs, start.strftime("%H%M"))
     trace = slim([[p[0] - t0] + p[1:] for p in points])
@@ -183,6 +202,8 @@ def save_flight(idx, hexid, d, cs, points):
              "aircraft": NAMES.get(d.get("t"), d.get("t")), "start": round(t0), "end": round(end_t),
              "max_alt": max((p[3] for p in air if isinstance(p[3], (int, float))), default=None),
              "date": start.strftime("%Y-%m-%d")}
+    if other and other != cs:
+        entry["as"] = other              # the callsign it really used
     if still_up:
         entry["open"] = True
     idx["flights"] = [f for f in idx["flights"] if f["file"] != name] + [entry]
@@ -190,19 +211,21 @@ def save_flight(idx, hexid, d, cs, points):
                                                      os.path.getsize(os.path.join(FLIGHTS, name)) / 1e3))
 
 
-def process_day(idx, day, fileobj):
+def process_day(idx, day, fileobj, missed=False):
     found = 0
     # redoing a day: drop what was saved from it before
     lo = dt.datetime.combine(day, dt.time(), dt.timezone.utc).timestamp()
-    for f in [f for f in idx["flights"] if f.get("start") and lo <= f["start"] < lo + 86400]:
+    for f in [f for f in idx["flights"] if not missed and f.get("start") and lo <= f["start"] < lo + 86400]:
         try:
             os.remove(os.path.join(FLIGHTS, f["file"]))
         except FileNotFoundError:
             pass
         idx["flights"].remove(f)
     for hexid, d in traces(fileobj):
-        for cs, pts in boe_flights(d):
-            save_flight(idx, hexid, d, cs, pts)
+        for cs, other, pts in boe_flights(d, hexid):
+            if missed and any(f.get("hex") == hexid and f["start"] < pts[-1][0] and f["end"] > pts[0][0] for f in idx["flights"]):
+                continue                 # saved already
+            save_flight(idx, hexid, d, cs, pts, other)
             found += 1
     log("%s: %d BOE flight(s)" % (day, found))
     if day.isoformat() not in idx["days"]:
@@ -226,7 +249,7 @@ def main(argv):
     if "--tar" in argv:
         day = dt.date.fromisoformat(argv[argv.index("--date") + 1])
         with open(argv[argv.index("--tar") + 1], "rb") as f:
-            process_day(idx, day, f)
+            process_day(idx, day, f, "--missed" in argv)
         write_index(idx)
         return 0
     asked = [dt.date.fromisoformat(a) for a in argv if re.match(r"^\d{4}-\d{2}-\d{2}$", a)]
@@ -239,7 +262,7 @@ def main(argv):
             log("%s: not published yet" % day)
             continue
         started = time.time()
-        process_day(idx, day, io.BufferedReader(Chain(urls), buffer_size=1 << 20))
+        process_day(idx, day, io.BufferedReader(Chain(urls), buffer_size=1 << 20), "--missed" in argv)
         log("  took %.0f s" % (time.time() - started))
         write_index(idx)          # save progress after each day
     write_index(idx)

@@ -110,3 +110,7 @@ and lights over them, as at Boeing Field. Grass at Boeing Field is turned green 
 The home page lists every saved flight once, newest first; the buttons above it (or a tap on a plane) narrow it down. Links: `#BOE003`, `#video`, `#flights`.
 The few words about each flight come from `scripts/add_moments.mjs`, which runs the 3D replay's own code after each fetch and writes `best` and `film` into
 `flights/index.json`. Run it with `--force` after changing how the replay finds moments.
+
+## Which flights are kept
+`scripts/fetch_flights.py` keeps every flight under the call signs BOE001-BOE004, and every flight of the four planes themselves (matched by ICAO address), whatever call sign they use.
+In that case the entry in `flights/index.json` has `as`, the call sign used. `--missed 2026-12-12` looks through a day again and only adds what is not saved yet.
