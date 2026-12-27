@@ -2,7 +2,7 @@
 // Field, 32R at Moses Lake), v to the right of a pilot landing there. The paint was measured on the USGS aerial photo; the photo still shows the runway's old numbers
 // (13R/31L), so today's 14R/32L are painted over them. Lights follow the published airport data (high-intensity edge lights,
 // 1,400 ft approach lights with flashers on 14R, 4-light PAPI on the left at both ends); exact lamp spots are the usual ones.
-// Parked planes stand where the photo shows some; which planes are there on a given day is not known. Moses Lake has only the paint and
+// Parked planes stand where the laser survey or the photo shows some; which planes are there on a given day is not known. Moses Lake has only the paint and
 // lights of runway 14L/32R: edge lights, approach lights with flashers on 32R, PAPI on 14L (its side is assumed, the usual left).
 (()=>{
 const R=Math.PI/180;
@@ -146,9 +146,21 @@ async function build(THREE,o,ground,mat){
   for(const [i,q] of[[1069,217],[1115,204],[1160,193],[1211,178]].entries())S.push([...q,15,1,T[(i+1)%6]]);
   S.push([3139,195,0,1,T[4]],[3197,204,0,1,T[0]],[3078,312,180,1,T[1]],[3140,317,180,1,T[5]]);
   const J=[[403,-250,65],[447,-275,75],[493,-286,78],[495,-261,75],[503,-240,75],[555,-219,60,1.45],[596,-218,55],[627,-218,55],[1791,-255,85],[1791,-212,85],[1845,-228,85],[1845,-190,85],[1845,-171,85],[1940,-212,70],[1940,-196,70],[1942,-176,70],[1940,-158,60,1.3],[2216,-165,90,1.3],[2395,-155,90,1.1]].map((q,i)=>[q[0],q[1],q[2],q[3]||1,T[(i*5+1)%6]]);
+  // where the 2021 laser survey found planes and vehicles (scripts/make_ramp.py); of the list above, only what stands clear of those stays
+  const ramp=await fetch('bfi/ramp.json').then(r=>{if(!r.ok)throw 0;return r.json()}).catch(()=>({planes:[],cars:[]})),free=(q,own,other)=>ramp.planes.every(p=>Math.hypot(p[0]-q[0],p[1]-q[1])>(p[4]?own:other)*Math.max(1,p[3]));
+  for(const [list,own,other] of[[S,24,36],[J,17,26]]){const keep=list.filter(q=>free(q,own,other));list.length=0;list.push(...keep)}
+  ramp.planes.forEach(([u,v,d,s,biz],i)=>(biz?J:S).push([u,v,biz?-d:d,s,T[(i*7+(u|0))%6]]));
   const base=Math.atan2(-l[1],l[0]);                                                                        // direction of +v, as a turn about the vertical
   for(const [list,biz] of[[S,false],[J,true]]){const hs=await Promise.all(list.map(q=>high(at(q[0],q[1])))),M=new THREE.Matrix4(),E=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),c=new THREE.Color();
     shape(biz).forEach((g,part)=>{const I=new THREE.InstancedMesh(g,mat,list.length);list.forEach((q,i)=>{const p=at(q[0],q[1]);M.compose(new THREE.Vector3(p[0],hs[i],p[1]),E.setFromAxisAngle(up,base+q[2]*R*(biz?-1:1)),new THREE.Vector3(q[3],q[3],q[3]));I.setMatrixAt(i,M);stand.push([I,i,M.clone(),p,hs[i],(biz?11:24)*q[3]]);I.setColorAt(i,c.set(part?q[4]:0xffffff))});I.frustumCulled=false;scene.add(I)})}
+  // cars and vans with a cabin; trucks, carts and containers as plain boxes
+  {const box=(x,y,z,w,h,d,c)=>{const g=new THREE.BoxGeometry(w,h,d).toNonIndexed();g.translate(x,y,z);const k=new THREE.Color(c),n=g.attributes.position.count;g.setAttribute('color',new THREE.Float32BufferAttribute(Array.from({length:n*3},(_,i)=>[k.r,k.g,k.b][i%3]),3));return g},
+    join=l=>{const g=new THREE.BufferGeometry();for(const k of['position','normal','color'])g.setAttribute(k,new THREE.Float32BufferAttribute(l.flatMap(q=>[...q.attributes[k].array]),3));return g},
+    car=join([box(0,.4,0,1,.42,1,0xffffff),box(0,.78,-.04,.86,.3,.56,0x3c4650),box(0,.95,-.04,.84,.07,.5,0xffffff),box(0,.12,.3,.96,.22,.15,0x1c1d1f),box(0,.12,-.3,.96,.22,.15,0x1c1d1f)]),
+    van=join([box(0,.58,-.08,1,.84,.84,0xffffff),box(0,.45,.42,.94,.58,.16,0xb9bfc4),box(0,.6,.47,.8,.2,.08,0x3c4650),box(0,.1,.3,.9,.2,.12,0x1c1d1f),box(0,.1,-.3,.9,.2,.12,0x1c1d1f)]),
+    CC=[0xf2f3f3,0xe4e6e8,0x2a2d31,0x8d949b,0x5b626a,0x7b2626,0x274064,0xc9ccce],VC=[0xf4f4f2,0xe9ebec,0xd9dcdd,0xe3c65a,0x9fb0bd],M=new THREE.Matrix4(),E=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),c=new THREE.Color();
+    for(const [g,pal,list] of[[car,CC,ramp.cars.filter(q=>q[3]<6&&q[5]<2.2)],[van,VC,ramp.cars.filter(q=>!(q[3]<6&&q[5]<2.2))]]){if(!list.length)continue;const hs=await Promise.all(list.map(q=>high(at(q[0],q[1])))),I=new THREE.InstancedMesh(g,mat,list.length);
+      list.forEach((q,i)=>{const p=at(q[0],q[1]),h=(i*37+(q[0]|0))%97;M.compose(new THREE.Vector3(p[0],hs[i],p[1]),E.setFromAxisAngle(up,base+(q[2]+(h%2)*180)*R),new THREE.Vector3(Math.max(1.8,Math.min(q[4],2.9)),q[5],q[3]));I.setMatrixAt(i,M);I.setColorAt(i,c.set(pal[h%pal.length]));stand.push([I,i,M.clone(),p,hs[i]-8,4])});I.frustumCulled=false;scene.add(I)}}
   // windsocks near both touchdown zones (about there), turned and filled by the day's wind
   for(const [u,v] of[[420,-62],[2380,58]]){const p=at(u,v),h=await high(p),g=new THREE.Group();g.position.set(p[0],h,p[1]);
     const col=(q,c)=>{const n=q.attributes.position.count,k=new THREE.Color(c);q.setAttribute('color',new THREE.Float32BufferAttribute(Array.from({length:n*3},(_,i)=>[k.r,k.g,k.b][i%3]),3));return q};

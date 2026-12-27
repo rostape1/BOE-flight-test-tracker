@@ -60,6 +60,8 @@ NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data 
 - **Trees around Boeing Field** (`trees.js`, `bfi/trees.bin`): about 31,000, each where the 2021 King County laser survey (USGS 3DEP, public domain)
   found one, with its height and width. Bare, green or turning with the month of the flight; which ones are conifers is guessed from the shape.
   Trees cut or planted since 2021 are not known. `python3 scripts/make_trees.py CACHE_DIR`, after `make_buildings.py`, makes them again.
+- **Parked planes and vehicles** (`bfi/ramp.json`): about 100 planes and 650 vehicles where the same survey found them that day in 2021, as simple
+  shapes with made-up colours. They are the same for every flight. `python3 scripts/make_ramp.py CACHE_DIR`, after `make_trees.py`, makes the list.
 - **Plane:** built in code from published dimensions and matched to photos by eye. Existing AR dioramas keep the plane
   they were made with until they are rebuilt (`rebuild_ar` in the fetch-flights job).
 - **Arrival scene:** plays when a recording ends with the plane standing on the ground, or with the Arrival button
