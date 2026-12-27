@@ -170,7 +170,8 @@ async function build(THREE,o,ground,mat){
   }
   return {scene,
     // takes away the parked planes that stand near the lines of sight Q ([x,z,height] points); none = all back
-    clear(Q){for(const [I,i,M,p,h,r] of stand){I.setMatrixAt(i,Q.some(q=>q[2]<h+13&&Math.hypot(q[0]-p[0],q[1]-p[1])<r)?gone:M);I.instanceMatrix.needsUpdate=true}},
+    // room = [x,z,metres]: also those standing that close to our own plane
+    clear(Q,room){for(const [I,i,M,p,h,r] of stand){I.setMatrixAt(i,room&&Math.hypot(room[0]-p[0],room[1]-p[1])<room[2]+r||Q.some(q=>q[2]<h+13&&Math.hypot(q[0]-p[0],q[1]-p[1])<r)?gone:M);I.instanceMatrix.needsUpdate=true}},
     // eye in scene metres, f = lens in dots per unit angle, sun height in degrees, cloud 0..1, wind [from, knots]
     set({eye,f,px,sun,cloud,time,wind,far}){F.uEye.value.copy(eye);F.uF.value=f;F.uPx.value=px;F.uT.value=time;F.uFar.value=far;F.uNight.value=Math.max(0,Math.min(1,(5-sun)/8));F.uDim.value=.55*Math.max(0,Math.min(1,(cloud-.5)*2.5));
       const [dir,kt]=wind||[180,3],lift=Math.min(1,kt/15);for(const [arm,segs] of socks){arm.rotation.y=(180-dir-180)*R+Math.sin(time*.7)*.08;segs.forEach((s,i)=>s.rotation.x=(i?.16:.95)*(1-lift)+Math.sin(time*3.1-i)*.03*(.3+lift))}}};

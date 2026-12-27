@@ -650,13 +650,13 @@ async function loadCity(){
 }
 // takes away the buildings that stand between the camera and the plane in a film scene; no sights = put all back.
 // a sight is [camera lng/lat, its height, target lng/lat, its height]
-function clearView(sights){
+function clearView(sights,own){
   if(city.state!==2)return;
   for(const [b,at,old] of city.cut){b.at.array.set(old,at);b.at.needsUpdate=true}
   const had=city.cut.length;city.cut=[];
   const mx=111320*Math.cos(city.o[1]*DEG),xz=l=>[(l[0]-city.o[0])*mx,-(l[1]-city.o[1])*111320],Q=[];
   for(const [f,fa,g,ga] of sights||[]){const a=xz(f),c=xz(g);for(let i=0;i<=40;i++){const u=i/40;Q.push([a[0]+(c[0]-a[0])*u,a[1]+(c[1]-a[1])*u,fa+(ga-fa)*u])}}
-  city.field?.clear(Q);city.cutQ=Q;city.trees?.clear(Q);
+  city.field?.clear(Q,own&&[...xz(own),46]);city.cutQ=Q;city.trees?.clear(Q);
   if(Q.length)for(const o of city.list){
     const P=o.P;if(Math.abs(P[0][0]-Q[0][0])>900||Math.abs(P[0][1]-Q[0][1])>900)continue;
     const inside=Q.some(q=>{if(q[2]>o.hi+3)return false;let r=false;for(let i=0,j=P.length-1;i<P.length;j=i++)if((P[i][1]>q[1])!==(P[j][1]>q[1])&&q[0]<(P[j][0]-P[i][0])*(q[1]-P[i][1])/(P[j][1]-P[i][1])+P[i][0])r=!r;return r});
@@ -1804,7 +1804,7 @@ function cineFrame(now){
   if(!cine||!planeAt)return;
   const c=cine,T=Math.max(0,now-c.t0)/1000,phone=map.getContainer().clientWidth<=700,[from,fa,ll,y]=cineCam(T),base=planeAt.alt;
   if(!c.clear&&city.state===2){c.clear=1;const S=[];                       // look at the body from nose to tail
-    for(let q=0;q<=20;q+=.5){const [f,h]=cineCam(q);for(const d of[-32,-12,12,30])S.push([f,h,offset(planeAt.ll,c.trk,d),base-2])}clearView(S)}
+    for(let q=0;q<=20;q+=.5){const [f,h]=cineCam(q);for(const d of[-32,-12,12,30])S.push([f,h,offset(planeAt.ll,c.trk,d),base-2])}clearView(S,planeAt.ll)}
   pose(ease((T-9)/4.2),ease((T-13.6)/2.6));
   const h=map.getContainer().clientHeight,k=ease((T-9.5)/4),pad=phone?{left:0,right:0,top:0,bottom:h*(video?.42:.5)*k}:{left:330*k,right:0,top:0,bottom:0};
   try{map.jumpTo({...map.calculateCameraOptionsFromTo(from,fa,ll,y),padding:pad})}catch(e){}
