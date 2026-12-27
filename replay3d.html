@@ -1836,7 +1836,11 @@ function filmShots(){
   if(up)mk({...up,t:lift},lift-11,lift+7,10,{fix:[330,125],title:'Takeoff',sub:[name(up),at(up)]});
   // which moments: the strongest of each kind first, then a second turn or low pass
   const mid=EVENTS.filter(e=>KIND[e.k]&&e.k!=='takeoff'&&e.k!=='landing'&&!(up&&e.t-up.t<45)&&!(down&&down.t-e.t<45)),got=[],clear=(a,b)=>[0,.25,.5,.75,1].every(f=>{const x=a+(b-a)*f;return WX.cloudAt(x,stateAt(x).h)<.4});let seat=0;
-  for(const k of['topg','turn','low','circle','descent','climb','turn','descent','low']){const e=mid.filter(x=>x.k===k&&!got.some(g=>Math.abs(g.t-x.t)<90)).sort((a,b)=>b.v-a.v)[0];if(e&&got.length<5)got.push(e)}
+  // only moments without a hole in the recording, those in clear air before those in cloud
+  const span=e=>e.k==='turn'||e.k==='topg'?[24,20]:e.k==='circle'?[190,5]:e.k==='low'?[18,16]:[14,14],whole=e=>unbroken(Math.max(pts[0].t,e.t-span(e)[0]),Math.min(pts.at(-1).t,e.t+span(e)[1]),75);
+  const murky=e=>{const [a,b]=span(e);return [.1,.3,.5,.7,.9].filter(f=>{const x=e.t-a+(a+b)*f;return WX.cloudAt(x,stateAt(x).h)>.6}).length>2};
+  for(const k of['topg','turn','low','circle','descent','climb','turn','descent','low']){const e=mid.filter(x=>x.k===k&&!got.some(g=>Math.abs(g.t-x.t)<90)&&whole(x)).sort((a,b)=>murky(a)-murky(b)||b.v-a.v)[0];if(e&&got.length<5)got.push(e)}
+  if(got.filter(e=>!murky(e)).length>1)for(let i=got.length;i--;)if(murky(got[i]))got.splice(i,1);
   for(const e0 of got){
     // the top G is nearly always pulled in a steep turn: show both numbers
     const tw=e0.k==='topg'&&EVENTS.find(x=>x.k==='turn'&&Math.abs(x.t-e0.t)<=30),e=tw?{...tw,t:e0.t,g:e0.txt}:e0;
@@ -1856,9 +1860,11 @@ function filmShots(){
     const same=pts.filter(q=>!q.gnd&&q.alt>top.alt-300),fog=x=>{const y=stateAt(x);return Math.max(WX.cloudAt(x,y.h),WX.cloudAt(x,y.h+300)*.8)};let best=null;
     for(let i=0;i<25;i++)for(const o of[0,-60,60]){const q=same[Math.floor((i+.5)/25*same.length)],m=q.t+o,a=Math.max(pts[0].t,m-60),b=Math.min(pts.at(-1).t,m+60);
       const bad=[0,.25,.5,.75,1].reduce((k,f)=>k+fog(a+(b-a)*f)*2,0)+Math.abs(i-12)*.06+Math.abs(o)*.005+(unbroken(a,b,75)?0:99);if(!best||bad<best.bad)best={bad,q,m,a,b}}
-    mk({t:best.m},best.a,best.b,8,{cam:[[230,9,230],[290,4,200]],title:top.alt>25000?'Cruising':'At the top',sub:[n(Math.max(...pts.filter(q=>q.t>=best.a&&q.t<=best.b).map(q=>q.alt||0),best.q.alt-300))+' ft',clock(best.m)]})}
+    // nothing but cloud up there: leave it out if there is something better to see
+    if(!(got.length>1&&[.1,.3,.5,.7,.9].every(f=>fog(best.a+(best.b-best.a)*f)>.6)))mk({t:best.m},best.a,best.b,8,{cam:[[230,9,230],[290,4,200]],title:top.alt>25000?'Cruising':'At the top',sub:[n(Math.max(...pts.filter(q=>q.t>=best.a&&q.t<=best.b).map(q=>q.alt||0),best.q.alt-300))+' ft',clock(best.m)]})}
   const td=down&&Math.min(MV.td,down.t);if(down&&clear(td-20,td-3))mk(down,td-23,td-3,6.5,{in:'cockpit',title:'On approach',sub:['from the cockpit',name(down)]});
   if(down)mk({...down,t:MV.td<Infinity?MV.td:down.t},Math.min(MV.td,down.t)-9,Math.min(MV.td,down.t)+8,10,{fix:[230,125],title:'Landing',sub:[name(down),at(down)]});
+  for(const x of out)if(!x.fix&&got.some(e=>e.t===x.t&&murky(e)))x.murk=true;                     // hidden in cloud: no reason for a video of its own
   return out.length>1?out.sort((a,b)=>a.a-b.a):[];
 }
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -2036,7 +2042,7 @@ if(new URLSearchParams(location.search).get('video'))window.replayVideo={get dbg
     video={fps,L,cur:-1};document.body.classList.add('cine','vid');map.resize();
     const day=new Date(pts[0].t*1000).toLocaleDateString('en-US',{timeZone:TZ,month:'long',day:'numeric',year:'numeric'}),type=AIR[info.type]||'777X';
     $('vtop').children[0].textContent=(pts.find(p=>p.cs)?.cs||info.reg||'')+' test flight';$('vtop').children[1].textContent='Boeing '+type+' · '+day;
-    return L.map(x=>({title:x.title||'Arrival',sub:x.sub?.join(' · ')||'',frames:Math.round(x.sec*fps)}))},
+    return L.map(x=>({title:x.title||'Arrival',sub:x.sub?.join(' · ')||'',murk:!!x.murk,frames:Math.round(x.sec*fps)}))},
   // draws frame k of scene i; scenes must be stepped in order from their first frame
   async frame(i,k){
     const v=video,sh=v.L[i],N=Math.round(sh.sec*v.fps),T=k/v.fps,fresh=v.cur!==i,cap=$('cap');
