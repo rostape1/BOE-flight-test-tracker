@@ -165,7 +165,7 @@ function list(){
   $('pick').innerHTML=[['','All'],...F.map(f=>[f.name,f.name.slice(3)]),['video','Videos']].map(([k,t])=>`<button type="button" data-k="${k}" aria-pressed="${k===SHOW}"${/^BOE/.test(k)?` aria-label="${k}"`:''}>${t}</button>`).join('');
   let last='';$('rows').innerHTML=L.slice(0,n).map(x=>{
     const d=day(x.start),f=encodeURIComponent(x.file),u=`replay3d.html?f=${f}`,v=VID[x.file],go=[[u,'Replay'],x.film>1&&[u+'&story=1','Flight story'],(x.film??(x.end-x.start>=1800))&&[u+'&highlights=1','Highlights'],v&&[v,'Download video']].filter(Boolean);
-    return (d!==last?`<h3>${esc(last=d)}</h3>`:'')+`<details data-f="${esc(x.file)}"${open.has(x.file)?' open':''}><summary><b>${esc(x.cs)}</b><span class="w">${esc(hm(x.start))}, ${took(x.end-x.start)}</span><i></i><span class="m">${esc(x.best||'')}${v?(x.best?' · ':'')+'video':''}</span></summary><div class="go">${go.map(([h,t])=>`<a href="${esc(h)}">${t}</a>`).join('')}</div></details>`}).join('')
+    return (d!==last?`<h3>${esc(last=d)}</h3>`:'')+`<details data-f="${esc(x.file)}"${open.has(x.file)?' open':''}><summary><b>${esc(x.cs)}</b><span class="w">${esc(hm(x.start))}, ${took(x.end-x.start)}</span><i></i><span class="m">${esc([x.best,x.as&&'flew as '+x.as,v&&'video'].filter(Boolean).join(' · '))}</span></summary><div class="go">${go.map(([h,t])=>`<a href="${esc(h)}">${t}</a>`).join('')}</div></details>`}).join('')
     ||`<p>${SHOW==='video'?'No videos yet.':'No flights saved for this plane yet.'}</p>`;
   $('all').hidden=L.length<=n;$('all').textContent=`Show all ${L.length} flights`;$('list').hidden=!ALL.length;
 }
