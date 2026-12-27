@@ -155,6 +155,7 @@ a.vid{display:inline-block;font:700 13px var(--mono);border:1px solid var(--blue
 <script src="sound.js"></script>
 <script src="cockpit.js"></script>
 <script src="airfield.js"></script>
+<script src="trees.js"></script>
 <script>{const m=/(?:^|\/)\d{4}-(\d\d)-/.exec(new URLSearchParams(location.search).get('f')||'');if(m)airfield.green=airfield.season(m[1]-1)}</script>
 <script type="module">
 import * as THREE from 'https://cdnjs.cloudflare.com/ajax/libs/three.js/0.187.0/three.module.min.js';
@@ -183,7 +184,7 @@ maplibregl.addProtocol('field',async(q,ac)=>{const [id,...k]=q.url.slice(8).spli
 const BFI=[-122.32178, 47.50978, -122.27783, 47.55429];
 const map=new maplibregl.Map({container:'map',center:[-122.30,47.53],zoom:8,pitch:55,maxPitch:85,
   canvasContextAttributes:{antialias:true},centerClampedToGround:false,   // the cameras below aim at the plane, not at the ground
-  attributionControl:{compact:true,customAttribution:'track data <a href="https://www.adsb.lol/">adsb.lol</a> (ODbL) · buildings © OpenStreetMap contributors · Boeing Field photos USDA/USGS NAIP · weather: METAR and NOAA HRRR via <a href="https://mesonet.agron.iastate.edu/">Iowa Environmental Mesonet</a>, GOES via <a href="https://www.earthdata.nasa.gov/gibs">NASA GIBS</a>'},
+  attributionControl:{compact:true,customAttribution:'track data <a href="https://www.adsb.lol/">adsb.lol</a> (ODbL) · buildings © OpenStreetMap contributors · trees and roof heights: 2021 laser survey, USGS · Boeing Field photos USDA/USGS NAIP · weather: METAR and NOAA HRRR via <a href="https://mesonet.agron.iastate.edu/">Iowa Environmental Mesonet</a>, GOES via <a href="https://www.earthdata.nasa.gov/gibs">NASA GIBS</a>'},
   style:{version:8,
     sources:{
       osm:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,maxzoom:19,
@@ -643,6 +644,7 @@ async function loadCity(){
     d.near.forEach((r,i)=>build(r,false,i));await new Promise(r=>setTimeout(r));d.far.forEach((r,i)=>build(r,true,i));
     for(const b of bags.values()){const q=new THREE.BufferGeometry();q.setAttribute('position',b.at=new THREE.Float32BufferAttribute(b.p,3));q.setAttribute('normal',new THREE.Float32BufferAttribute(b.n,3));
       q.setAttribute('uv',new THREE.Float32BufferAttribute(b.uv,2));q.setAttribute('color',new THREE.Float32BufferAttribute(b.c,3));city.scene.add(new THREE.Mesh(q,M[b.k]))}
+    trees.build(THREE,new Date((pts[0]?.t??Date.now()/1000)*1000).getMonth(),hazy).then(f=>{city.trees=f;f.clear(city.cutQ||[]);city.scene.add(f.scene);sunAt=-1e9;map.triggerRepaint()}).catch(e=>{city.treeless=1;console.warn('trees',e)});
     city.o=d.o;city.state=2;airfield.bfi.build(THREE,d.o,demAt,hazy(new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}))).then(f=>{city.field=f;city.scene.add(f.scene);map.triggerRepaint()}).catch(e=>{city.bare=1;console.warn('airfield',e)});sunAt=-1e9;if(pts.length)setT(t);
   }catch(e){city.state=3}
 }
@@ -654,7 +656,7 @@ function clearView(sights){
   const had=city.cut.length;city.cut=[];
   const mx=111320*Math.cos(city.o[1]*DEG),xz=l=>[(l[0]-city.o[0])*mx,-(l[1]-city.o[1])*111320],Q=[];
   for(const [f,fa,g,ga] of sights||[]){const a=xz(f),c=xz(g);for(let i=0;i<=40;i++){const u=i/40;Q.push([a[0]+(c[0]-a[0])*u,a[1]+(c[1]-a[1])*u,fa+(ga-fa)*u])}}
-  city.field?.clear(Q);
+  city.field?.clear(Q);city.cutQ=Q;city.trees?.clear(Q);
   if(Q.length)for(const o of city.list){
     const P=o.P;if(Math.abs(P[0][0]-Q[0][0])>900||Math.abs(P[0][1]-Q[0][1])>900)continue;
     const inside=Q.some(q=>{if(q[2]>o.hi+3)return false;let r=false;for(let i=0,j=P.length-1;i<P.length;j=i++)if((P[i][1]>q[1])!==(P[j][1]>q[1])&&q[0]<(P[j][0]-P[i][0])*(q[1]-P[i][1])/(P[j][1]-P[i][1])+P[i][0])r=!r;return r});
@@ -702,6 +704,7 @@ map.on('load',()=>map.addLayer({id:'three',type:'custom',renderingMode:'3d',
     if(city.show){city.haze.uK.value=40075016.686*Math.cos(47.53*DEG)/(512*2**map.getZoom());
       camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(city.o,0)));
       if(city.field)lampsFor(city.field);
+      if(city.trees){const e=realCamera(camera.projectionMatrix).matrixWorld.elements;city.trees.set(new THREE.Vector3(e[12],e[13],e[14]))}
       renderer.render(city.scene,camera)}
     if(mwh.show){camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(mwh.o,0)));lampsFor(mwh.field);renderer.render(mwh.scene,camera)}
     if(trackOrigin&&!film&&!cine){camera.projectionMatrix=main.clone().multiply(new THREE.Matrix4().fromArray(map.transform.getMatrixForModel(trackOrigin,0)));renderer.render(trackScene,camera)}
@@ -1979,7 +1982,7 @@ async function setShot(me,sh,[min,max]){
     const poll=async(ok,min,max)=>{const t0=performance.now();for(;;){await wait(100);if(gone())return;const d=performance.now()-t0;if(d>max||(d>min&&ok()))return}};
     const known=()=>Math.abs((elevAt(planeAt.ll)??1e9)-floor)<150;
     if(floor>150&&stateAt(sh.a).h-floor<1500&&!known()){map.jumpTo({center:planeAt.ll,zoom:13,pitch:0,bearing:0,elevation:0});await poll(known,0,4000);if(gone())return;setT(sh.a)}
-    await poll(()=>map.areTilesLoaded()&&city.state!==1&&(city.state!==2||city.field||city.bare),min,max);if(gone())return;
+    await poll(()=>map.areTilesLoaded()&&city.state!==1&&(city.state!==2||(city.field||city.bare)&&(city.trees||city.treeless)),min,max);if(gone())return;
     clearView(sh.fix&&Array.from({length:12},(_,i)=>{const q=stateAt(sh.a+(sh.b-sh.a)*i/11);return [me.spot,Math.max(floor,elevAt(me.spot)??0)+5,[q.lon,q.lat],q.h]}));
 }
 // keeps the picture on screen while the next scene gets ready behind it
