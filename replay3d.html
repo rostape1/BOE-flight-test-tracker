@@ -738,6 +738,32 @@ async function heights(P){
     :(p.alt||0)*FT+(at(p.t,2)+GEAR)*Math.max(0,Math.min(1,(18000-(p.alt||0))/8000));
 }
 
+// takes the shake out of the path. Heights come in 25 ft steps and positions a little early or late, while the reported speed, heading and
+// climb rate are steady: so their sum gives the shape of the path, and the recorded positions, averaged over some seconds, its place
+function steady(P){
+  const near=(L,V,i,S)=>{                                  // the value at point i of the straight line that fits V best around it
+    let w=0,x=0,y=0,xx=0,xy=0;const t0=L[i].t;for(let d of[-1,1])for(let j=d<0?i:i+1;j>=0&&j<L.length;j+=d){const u=L[j].t-t0;if(Math.abs(u)>3*S)break;const g=Math.exp(-u*u/(2*S*S));w+=g;x+=g*u;y+=g*V[j];xx+=g*u*u;xy+=g*u*V[j]}
+    const D=w*xx-x*x;return D>1e-3*w*w?(y*xx-x*xy)/D:y/w};
+  const runs=(ok,gap)=>{const R=[];let L=null;for(const p of P){if(!ok(p)){L=null;continue}if(L&&p.t-L.at(-1).t<=gap)L.push(p);else R.push(L=[p])}return R.filter(L=>L.length>7)};
+  for(const L of runs(p=>p.gs>=40&&p.trk!=null,6)){
+    const o=L[0],cl=Math.cos(o.lat*DEG)*111320,X=[0],Y=[0];                       // metres from the first point, as the speed and heading say
+    for(let i=1;i<L.length;i++){const a=L[i-1],b=L[i],d=(b.t-a.t)*.5144/2;X.push(X[i-1]+d*(a.gs*Math.sin(a.trk*DEG)+b.gs*Math.sin(b.trk*DEG)));Y.push(Y[i-1]+d*(a.gs*Math.cos(a.trk*DEG)+b.gs*Math.cos(b.trk*DEG)))}
+    const ex=L.map((p,i)=>(p.lon-o.lon)*cl-X[i]),ey=L.map((p,i)=>(p.lat-o.lat)*111320-Y[i]),Q=L.map((p,i)=>[X[i]+near(L,ex,i,5),Y[i]+near(L,ey,i,5)]);
+    L.forEach((p,i)=>{p.lon=o.lon+Q[i][0]/cl;p.lat=o.lat+Q[i][1]/111320;let a=i,b=i;while(a>0&&p.t-L[a].t<1.5)a--;while(b<L.length-1&&L[b].t-p.t<1.5)b++;
+      const x=Q[b][0]-Q[a][0],y=Q[b][1]-Q[a][1];if(L[b].t-L[a].t>1.5&&Math.hypot(x,y)>40)p.trk=(Math.atan2(x,y)/DEG+360)%360})}
+  // heights, up to where the wheels meet the runway: what is reported after that is the plane's own idea of the air pressure
+  // (often 25 ft too high, or falling on at the last climb rate). So the wheels meet it where the glide before gets there
+  const g=P.find(p=>APP&&p.t>=APP.td)?.h,mid=a=>a.sort((x,y)=>x-y)[a.length>>1],last=g==null?[]:P.filter(p=>!p.gnd&&p.t>APP.td-60&&p.t<=APP.td&&p.vr!=null);
+  let down=g==null?Infinity:P.find(p=>p.t>APP.td-40&&!p.gnd&&p.h<=g+2)?.t??APP.td;P.land=null;
+  {const flat=last.filter(p=>p.vr>-300&&p.h-g>2&&p.h-g<12),lift=flat.length>2?mid(flat.map(p=>p.h-g)):0,C=last.filter(p=>p.vr<-400&&p.h-g-lift>12&&p.h-g<90),at=C.length>3?mid(C.map(p=>p.t+(p.h-g-lift)/(-p.vr*FT/60))):null;
+    if(at&&at>APP.td-45&&at<APP.td+4){down=at;P.land={t:at,v:mid(C.map(p=>p.vr))*FT/60,g};
+      if(lift)for(const p of P)if(!p.gnd&&p.t>APP.td-300&&p.t<at&&p.h>g)p.h-=lift*Math.max(0,1-(p.h-g)/300)}}
+  for(const L of runs(p=>!p.gnd&&p.h!=null&&p.vr!=null&&p.t<down,6)){
+    const Z=[0];for(let i=1;i<L.length;i++)Z.push(Z[i-1]+(L[i].t-L[i-1].t)*(L[i].vr+L[i-1].vr)*FT/120);
+    const e=L.map((p,i)=>p.h-Z[i]),H=L.map((p,i)=>Z[i]+near(L,e,i,3.5));L.forEach((p,i)=>p.h=H[i]);
+    const z=L.at(-1);if(down<Infinity&&down-z.t<8)for(const p of P)if(p.t>=down&&p.t<APP.td+60&&!p.gnd)p.h=P.land?g:Math.max(g,z.h+z.vr*FT/60*(p.t-z.t))}
+}
+
 function buildTrack(){
   [trackLine,trackFull,curtain].forEach(o=>o&&trackScene.remove(o));
   const lo=pts.reduce((a,p)=>[Math.min(a[0],p.lon),Math.min(a[1],p.lat),Math.max(a[2],p.lon),Math.max(a[3],p.lat)],[180,90,-180,-90]);
@@ -999,7 +1025,7 @@ function estBank(pts){
 
 async function useLeg(i){
   endArrive();
-  sunAt=-1e9;pts=legs[i];estBank(pts);approach();pause();await ready;const mine=pts;await heights(pts);if(pts!==mine)return;   // another flight was picked meanwhile
+  sunAt=-1e9;pts=legs[i];estBank(pts);approach();pause();await ready;const mine=pts;await heights(pts);if(pts!==mine)return;steady(pts);   // another flight was picked meanwhile
   findMoves();findEvents();buildTrack();
   const b=new maplibregl.LngLatBounds();pts.forEach(p=>b.extend([p.lon,p.lat]));
   if($('view').value==='free'||$('view').value==='top')map.fitBounds(b,{padding:40,pitch:50,duration:0});
@@ -1408,11 +1434,14 @@ map.on('idle',()=>{if(playing||cine||film||!planeAt||!pts.length)return;const s=
 let lastI=-1,sm=null,easeDt=0;
 function setT(tt){
   t=Math.max(pts[0].t,Math.min(pts.at(-1).t,tt));
-  const s=stateAt(t),ll=[s.lon,s.lat];if(t>=MV.td)s.gnd=true;          // heights come in 25 ft steps: no bouncing once the wheels are down
+  const s=stateAt(t),ll=[s.lon,s.lat];const F=MV.flare,fu=F?Math.max(0,Math.min(1,(t-F.a)/(F.b-F.a))):0;
+  if(F&&t>F.a&&t<F.b){const T=F.b-F.a,q=1-fu;s.h=F.g+(1+2*fu)*q*q*(F.h-F.g)+fu*q*q*F.v*T+fu*fu*q*.5*T}
+  if(t>=MV.td)s.gnd=true;          // heights come in 25 ft steps: no bouncing once the wheels are down
   // attitude: nose up/down from climb rate; bank from the broadcast roll, else the estimate (estBank)
   const v=Math.max(30,(s.gs||0)*0.5144);
   let bank=s.gnd?0:-(s.roll??s.eb??0)*DEG;
   let pitch=s.gnd?0:Math.max(-12*DEG,Math.min(18*DEG,Math.atan(((s.vr||0)*FT/60)/v)+2*DEG));
+  if(F&&fu>0)pitch=t<F.b?pitch*(1-fu*fu)+4.5*DEG*fu*fu:4.5*DEG*(1-Math.max(0,Math.min(1,(t-F.b-1)/4))**.8);           // nose up a little, then down onto the front wheels
   // while playing, ease heading, bank and pitch over about a quarter second of real time so they glide
   // between data points instead of snapping; seeking or dragging while paused jumps straight there
   const k=easeDt>0&&sm?1-Math.exp(-easeDt/.25):1;
@@ -1428,7 +1457,8 @@ function setT(tt){
   movePlane(s,fk);
   let alt=s.h;                                                  // see heights()
   if(s.gnd||alt<4000){const e=elevAt(ll);   // the map says 0 until its terrain has loaded: use it only if it fits
-    if(e!=null)alt=!s.gnd?Math.max(alt,e+GEAR):Math.abs(e+GEAR-s.h)<60?e+GEAR:alt}   // never below the ground
+    if(e!=null)alt=!s.gnd?Math.max(alt,e+GEAR):Math.abs(e+GEAR-s.h)<60?e+GEAR:alt;
+    if(e!=null&&F&&t>F.a&&t<F.b&&Math.abs(e+GEAR-F.g)<20)alt=s.h+(e+GEAR-F.g)*fu}   // never below the ground
   planeAt={ll,alt};placeCity(ll,alt);effects(s,ll,alt);
   aim(s,ll,alt);
   // far out, draw the plane bigger than life so it stays visible (about 60 px long)
@@ -1445,7 +1475,9 @@ function findMoves(){
   if(up<Infinity){const f=pts.filter(q=>!q.gnd&&q.t<up+60),low=Math.min(...f.map(q=>q.alt));MV.fold=(f.slice(f.findIndex(q=>q.alt===low)).find(q=>q.alt>low+100)?.t??up+8)+2}   // gear up once it climbs
   if(APP){MV.out=(pts.find(p=>p.t>APP.top&&!p.gnd&&(p.alt||0)-APP.alt<2000)?.t??APP.top)-6;
     // touchdown: when the drawn wheels reach the ground, between the last position in the air and the first on the ground
-    const g=pts.find(p=>p.t>=APP.td)?.h??0;MV.td=APP.td;for(let q=APP.td-25;q<APP.td;q+=.1)if(stateAt(q).h<=g+.4){MV.td=q;break}}
+    const g=pts.find(p=>p.t>=APP.td)?.h??0;MV.td=APP.td;for(let q=APP.td-25;q<APP.td;q+=.1)if(stateAt(q).h<=g+.4){MV.td=q;break}
+    // the flare is over between two heights: a gentle curve from the glide to the runway in the last seconds
+    if(pts.land)MV.td=pts.land.t;const a=MV.td-5.5,h=stateAt(a).h,v=pts.land?.v??(stateAt(a+.5).h-stateAt(a-1.5).h)/2;if(h-g>5&&h-g<50&&v<-1)MV.flare={a,b:MV.td+=1.2,h,v,g}}
 }
 // indicated airspeed in knots: broadcast, or ground speed with the model wind taken out, at that height's air density
 function iasOf(s,tt){if(s.ias!=null)return s.ias;const w=airAt(tt),h=Math.max(0,(s.alt||0)*FT),tas=(s.gs||0)+(w?w[2]*Math.cos((w[1]-(s.trk||0))*DEG):0);return Math.max(0,tas*Math.sqrt(Math.max(.05,1-2.2558e-5*h)**4.256))}

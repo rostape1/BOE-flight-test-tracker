@@ -57,6 +57,9 @@ NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data 
 - **Buildings:** outlines from OpenStreetMap (ODbL). Around Boeing Field they get photo roofs and drawn-on windows or
   siding (`scripts/make_buildings.py`). Windows are illustrative; heights come from a laser survey where it
   could measure the roof (`scripts/make_trees.py`), else from the map, and heights nobody has mapped are guessed from the size.
+- **Smooth motion** (`steady` in `replay3d.html`): recorded heights come in 25 ft steps and positions a little early or late, so the path takes its shape
+  from the reported speed, heading and climb rate, and its place from the averaged positions. Touchdown is where the steady glide meets the runway;
+  the flare in the last seconds is drawn, not recorded.
 - **Trees around Boeing Field** (`trees.js`, `bfi/trees.bin`): about 31,000, each where the 2021 King County laser survey (USGS 3DEP, public domain)
   found one, with its height and width. Bare, green or turning with the month of the flight; which ones are conifers is guessed from the shape.
   Trees cut or planted since 2021 are not known. `python3 scripts/make_trees.py CACHE_DIR`, after `make_buildings.py`, makes them again.
