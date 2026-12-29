@@ -1,6 +1,20 @@
 {
  "flights": [
   {
+   "file": "2026-12-28_BOE003_1044.json.gz",
+   "cs": "BOE003",
+   "reg": "N779XY",
+   "type": "B779",
+   "hex": "aa8c9a",
+   "aircraft": "777-9",
+   "start": 1798483450,
+   "end": 1798492725,
+   "max_alt": 20000,
+   "date": "2026-12-28",
+   "best": "Steep climb",
+   "film": 2
+  },
+  {
    "file": "2026-12-22_BOE003_0919.json.gz",
    "cs": "BOE003",
    "reg": "N779XY",
@@ -263,7 +277,7 @@
    "end": 1797113852,
    "max_alt": 37075,
    "date": "2026-12-12",
-   "best": "54\u00b0 turn, steep descent",
+   "best": "54° turn, steep descent",
    "film": 2
   },
   {
@@ -291,7 +305,7 @@
    "end": 1797028104,
    "max_alt": 38000,
    "date": "2026-12-11",
-   "best": "61\u00b0 turn, steep descent",
+   "best": "61° turn, steep descent",
    "film": 2
   },
   {
@@ -333,7 +347,7 @@
    "end": 1796776122,
    "max_alt": 31575,
    "date": "2026-12-08",
-   "best": "44\u00b0 turn",
+   "best": "44° turn",
    "film": 2
   },
   {
@@ -401,6 +415,7 @@
   "2026-12-24",
   "2026-12-25",
   "2026-12-26",
-  "2026-12-27"
+  "2026-12-27",
+  "2026-12-28"
  ]
 }
