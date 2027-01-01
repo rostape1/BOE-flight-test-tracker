@@ -100,7 +100,7 @@ following the plane's real distance and speed. They are not recordings of the 77
 played by the same file, growing with the film. Browsers allow sound only after a tap. The MP4s stay
 silent, so that music can be added when posting.
 
-`node scripts/make_video.mjs 2026-12-18_BOE003_1059 out.mp4` draws a 15-30 second vertical version (1080x1920, 30 fps, H.264 with a
+`node scripts/make_video.mjs 2026-12-18_BOE003_1059 out.mp4` draws a 30-35 second vertical version (1080x1920, 30 fps, H.264 with a
 silent sound track) frame by frame; it needs Playwright and ffmpeg. The **Make highlights video** action does the same on GitHub: by
 itself for new flights with at least one flagged moment, or by hand for any flight. It keeps the MP4 with the `videos` release, at
 `https://github.com/rostape1/BOE-flight-test-tracker/releases/download/videos/<flight>.mp4`. The live map, both replays and the

@@ -1,4 +1,4 @@
-// Makes the vertical highlights video of a flight (1080x1920, 30 frames a second, 15-30 s, MP4 with a silent sound track).
+// Makes the vertical highlights video of a flight (1080x1920, 30 frames a second, 30-35 s, MP4 with a silent sound track).
 // Every frame is drawn and saved on its own, so the result is smooth however slow the computer is.
 // Usage: node scripts/make_video.mjs 2026-12-18_BOE003_1059 out.mp4 [workers]      needs playwright and ffmpeg
 import {createRequire} from 'node:module';import http from 'node:http';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {spawnSync} from 'node:child_process';
