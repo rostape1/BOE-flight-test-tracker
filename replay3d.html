@@ -2070,10 +2070,16 @@ if(new URLSearchParams(location.search).get('video'))window.replayVideo={get dbg
   async init(fps=30){
     await ready;for(let i=0;!pts.length||i<150&&$('film').hidden&&$('arr').hidden;i++)await wait(200);
     const all=filmShots(),ends=all.filter(x=>x.fix),mid=all.filter(x=>!x.fix),rank=x=>x.top?0:['Top G','Steep turn','Steep descent','Low pass','Steep climb','Full circle','Cruising','At the top'].indexOf(x.title)+1||9;
-    const seat=mid.filter(x=>x.in&&x.title!=='On approach'),appr=mid.filter(x=>x.title==='On approach'),out=mid.filter(x=>!x.in),best=[];for(const x of [...out].sort((a,b)=>rank(a)-rank(b)))if(best.length<3&&!(best.length>1&&best.some(y=>y.title===x.title)&&out.some(y=>!best.includes(y)&&y.title!==x.title)))best.push(x);
-    // the turn from outside and from the cockpit follow each other; 30 seconds at most
-    const L=[...ends,...best,...seat.filter(x=>best.some(y=>y.t===x.t)),...appr].sort((a,b)=>a.a-b.a),park=canArrive()?7:0,k=Math.min(1,(29.6-park)/L.reduce((n,x)=>n+(x.fix?5:4.2),0));
-    for(const [i,x] of L.entries())L[i]={...x,sec:Math.round((x.fix?5:4.2)*k*10)/10};if(park)L.push({arrive:true,sec:park});
+    // every scene runs at the speed it has in the highlights. A video is shorter (30 seconds at most), so it has fewer scenes and shows
+    // a shorter piece of each, round its moment. A full circle only makes sense whole: it is used alone, when nothing else stands out
+    const seat=mid.filter(x=>x.in&&x.title!=='On approach'),appr=seat.length?[]:mid.filter(x=>x.title==='On approach'),best=[];
+    const outs=mid.filter(x=>!x.in).sort((a,b)=>rank(a)-rank(b)),circ=outs[0]?.title==='Full circle';
+    for(const x of outs)if(best.length<(circ?1:2)&&(circ||x.title!=='Full circle')&&!(best.some(y=>y.title===x.title)&&outs.some(y=>!best.includes(y)&&y.title!==x.title&&y.title!=='Full circle')))best.push(x);
+    const want=x=>x.title==='Landing'?6.5:x.title==='Takeoff'?4.6:x.in?3.2:x.title==='Full circle'?9:4.1;
+    const L=[...ends,...best,...seat.filter(x=>best.some(y=>y.t===x.t)),...appr].sort((a,b)=>a.a-b.a),park=canArrive()?7:0,k=Math.min(1.4,(29.6-park)/L.reduce((n,x)=>n+want(x),0));
+    for(const [i,x] of L.entries()){const sec=Math.floor(Math.min(x.len,want(x)*k)*10)/10,r=sec/x.len,m=x.title==='Landing'?x.a+9:x.title==='On approach'?x.b:x.t;
+      L[i]={...x,sec};if(x.title!=='Full circle')Object.assign(L[i],{a:m-(m-x.a)*r,b:m+(x.b-m)*r});if(x.cam)L[i].cam=[x.cam[0],x.cam[0].map((c,j)=>c+(x.cam[1][j]-c)*r)]}
+    if(park)L.push({arrive:true,sec:park});
     video={fps,L,cur:-1};document.body.classList.add('cine','vid');map.resize();
     const day=new Date(pts[0].t*1000).toLocaleDateString('en-US',{timeZone:TZ,month:'long',day:'numeric',year:'numeric'}),type=AIR[info.type]||'777X';
     $('vtop').children[0].textContent=(pts.find(p=>p.cs)?.cs||info.reg||'')+' test flight';$('vtop').children[1].textContent='Boeing '+type+' · '+day;
